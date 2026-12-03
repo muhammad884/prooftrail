@@ -3,10 +3,12 @@
 
 Flow: community creates task → builder submits evidence → reviewer accepts/rejects with a reason → public history shows the record.
 
-## Status (honest)
-- Realm (`realm/`) and tests were written from the official Gno docs. **They have not been compiled or run yet.** Run `gno test` or deploy to find out; send any error back and it gets fixed.
-- Web app (`web/`) reads real data from the chain via `vm/qrender`. With no deployed realm it shows "not deployed", never fake records.
-- Wallet signing uses Adena (`window.adena`). Adena's API details and mobile support were not verified. Every action also shows a `gnokey` command as a fallback.
+## Status
+- Realm deployed on Onyx (`onyx-1`): `gno.land/r/g1nnfdg26xumukuxjevxtfz2wv09dt6x0zwmjmpr/prooftrail`
+- `gno test` in `realm/`: 9 tests executed and passing.
+- End-to-end flow run on-chain: create community, create task, submit, accept, public history.
+- Live web app: https://prooftrail-web.vercel.app (reads real chain data).
+- Not verified: Adena wallet signing on mobile. Every action also shows a `gnokey` command.
 
 ## Layout
 `realm/` Gno realm + tests · `web/` static site + `api/rpc.js` read-only proxy · `docs/` architecture, security, demo
