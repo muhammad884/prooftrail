@@ -1,0 +1,134 @@
+"use strict";
+const C = window.PT, $ = (s) => document.querySelector(s);
+const DEPLOYED = !C.REALM.includes("REPLACE_WITH");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const short = (a) => (a ? a.slice(0, 8) + "…" + a.slice(-4) : "—");
+const when = (t) => (t ? new Date(t * 1000).toLocaleString() : "—");
+const tag = (s) => `<span class="tag ${esc(s)}">${esc(s)}</span>`;
+const link = (u) => (/^https:\/\/[^\s"'<>`\\]+$/.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer nofollow">${esc(u)}</a>` : esc(u));
+let wallet = { address: "" };
+
+// ---------- chain reads (real data only) ----------
+async function rpc(body) {
+  const send = (url) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
+  try { return await send(C.RPC); } catch (_) { return await send(C.PROXY); }
+}
+async function q(path) {
+  if (!DEPLOYED) throw new Error("Realm not deployed yet. Set REALM in config.js (see README).");
+  const r = await rpc({ jsonrpc: "2.0", id: 1, method: "abci_query", params: { path: "vm/qrender", data: btoa(C.REALM + ":api/" + path) } });
+  const rb = r.result && r.result.response && r.result.response.ResponseBase;
+  if (!rb) throw new Error("Unexpected RPC response");
+  if (rb.Error) throw new Error("Chain query failed: " + JSON.stringify(rb.Error));
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(rb.Data || ""), (c) => c.charCodeAt(0))));
+}
+
+// ---------- wallet + transactions ----------
+async function connect() {
+  if (!window.adena) throw new Error("Adena wallet not found in this browser. Use the gnokey command shown under each action instead.");
+  await window.adena.AddEstablish("ProofTrail");
+  const a = await window.adena.GetAccount();
+  wallet.address = a && a.data && a.data.address;
+  if (!wallet.address) throw new Error("Could not read account from Adena.");
+  nav(); return wallet.address;
+}
+const cmd = (fn, args) => `gnokey maketx call -pkgpath "${C.REALM}" -func "${fn}" ${args.map((a) => `-args '${String(a).replace(/'/g, "'\\''")}'`).join(" ")} -gas-fee 10000ugnot -gas-wanted 10000000 -chainid ${C.CHAIN_ID} -remote ${C.RPC} YOUR_KEY_NAME`;
+async function tx(box, fn, args) {
+  const out = $(box);
+  const fallback = `<p class="mut">Or run in a terminal with gnokey:</p><pre>${esc(cmd(fn, args))}</pre>`;
+  try {
+    if (!DEPLOYED) throw new Error("Realm not deployed yet.");
+    if (!wallet.address) await connect();
+    out.innerHTML = `<div class="msg wait">Pending: confirm in your wallet…</div>`;
+    const res = await window.adena.DoContract({ messages: [{ type: "/vm.m_call", value: { caller: wallet.address, send: "", pkg_path: C.REALM, func: fn, args: args.map(String) } }], gasFee: 10000, gasWanted: 10000000 });
+    if (res && res.status === "failure") throw new Error("Failed: " + (res.message || JSON.stringify(res.data || res)));
+    const h = res && res.data && res.data.hash;
+    out.innerHTML = `<div class="msg ok">Sent to the chain${h ? ". Tx hash: <span class='mono'>" + esc(h) + "</span>" : ""}. Data below updates after it is confirmed.</div>`;
+    setTimeout(route, 6000);
+  } catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>` + fallback; }
+}
+window.tx = tx;
+const val = (id) => document.getElementById(id).value;
+window.act = (box, fn, ids) => tx(box, fn, ids.map(val));
+
+// ---------- views ----------
+const pages = [["#/", "Home"], ["#/dashboard", "Dashboard"], ["#/tasks", "Tasks"], ["#/review", "Review"], ["#/history", "History"], ["#/community", "Community"], ["#/about", "About"]];
+function nav() {
+  const h = location.hash || "#/";
+  $("#nav").innerHTML = "<b>ProofTrail</b>" + pages.map(([p, n]) => `<a href="${p}" class="${h === p ? "on" : ""}">${n}</a>`).join("") + `<a href="#/builder/${esc(wallet.address)}" ${wallet.address ? "" : "hidden"}>Me</a>`;
+}
+const banner = () => `<div class="net"><span>${esc(C.CHAIN_ID)} · ${DEPLOYED ? "live on-chain data" : "<b>not deployed — no data</b>"}</span>${wallet.address ? `<span class="mono">${esc(short(wallet.address))}</span>` : `<button class="alt" onclick="connect().then(route).catch(e=>alert(e.message))">Connect wallet</button>`}</div>`;
+window.connect = connect;
+const empty = (t, l, h) => `<div class="empty">${esc(t)}${l ? `<p><a class="btn" href="${h}">${esc(l)}</a></p>` : ""}</div>`;
+const sub = (s) => `<div class="card"><div class="row sp"><b>Submission #${s.id}</b>${tag(s.status)}</div><div class="mut">Task <a href="#/task/${s.taskId}">#${s.taskId}</a> · by <a href="#/builder/${esc(s.contributor)}" class="mono">${esc(short(s.contributor))}</a> · ${when(s.submittedAt)}</div><p>${link(s.evidenceUrl)}</p><div class="mono">SHA-256 ${esc(s.evidenceHash)}</div>${s.notes ? `<p>${esc(s.notes)}</p>` : ""}${s.status !== "pending" ? `<div class="trail mut">Reviewed by <span class="mono">${esc(short(s.reviewer))}</span> on ${when(s.reviewedAt)}${s.reviewReason ? ": " + esc(s.reviewReason) : ""}</div>` : ""}</div>`;
+const taskCard = (t) => `<a class="card" style="display:block;text-decoration:none;color:inherit" href="#/task/${t.id}"><div class="row sp"><b>${esc(t.title)}</b>${tag(t.status)}</div><div class="mut">Community #${t.communityId} · ${when(t.createdAt)}</div></a>`;
+
+const V = {
+  async "/"() {
+    const [st, acc] = await Promise.all([q("stats"), q("submissions/accepted")]);
+    return `<h1>Verifiable contributions. Transparent history.</h1><p>Communities post tasks. Builders submit evidence. Reviewers accept or reject with a reason. Every step is a public on-chain record.</p><p class="row"><a class="btn" href="#/tasks">Find a task</a><a class="btn alt" href="#/community">Start a community</a></p>
+    <div class="card row sp"><span><b>${st.communities}</b> communities</span><span><b>${st.tasks}</b> tasks</span><span><b>${st.submissions}</b> submissions</span></div><h2>Latest accepted</h2>${acc.length ? acc.slice(-3).reverse().map(sub).join("") : empty("No accepted contributions yet.")}`;
+  },
+  async "/dashboard"() {
+    const st = await q("stats"), t = await q("tasks");
+    const mine = wallet.address ? await q("submissions/contributor/" + wallet.address) : [];
+    return `<h2>Dashboard</h2><div class="card">${st.events} audit events on-chain.</div><h3>Your submissions</h3>${wallet.address ? (mine.length ? mine.map(sub).join("") : empty("You have not submitted anything yet.", "Explore tasks", "#/tasks")) : empty("Connect a wallet to see your work.")}<h3>Open tasks</h3>${t.filter((x) => x.status === "open").map(taskCard).join("") || empty("No open tasks.")}`;
+  },
+  async "/tasks"() { const t = await q("tasks"); return `<h2>Explore tasks</h2>${t.length ? t.slice().reverse().map(taskCard).join("") : empty("No tasks yet.", "Create a community", "#/community")}`; },
+  async "/task"(id) {
+    const t = (await q("tasks")).find((x) => String(x.id) === id); if (!t) return empty("Task not found.");
+    const s = await q("submissions/task/" + id);
+    return `<h2>${esc(t.title)}</h2>${tag(t.status)}<p>${esc(t.description)}</p><h3>Requirements</h3><p>${esc(t.requirements) || "<span class=mut>None listed.</span>"}</p>${t.status === "open" ? `<a class="btn" href="#/submit/${t.id}">Submit contribution</a>` : ""}<h3>Public record</h3>${s.length ? s.map(sub).join("") : empty("No submissions yet.")}`;
+  },
+  async "/submit"(id) {
+    return `<h2>Submit contribution to task #${esc(id)}</h2><p class="mut">The hash proves the evidence has not changed since you submitted. It does not prove the work is good — reviewers decide that.</p>
+    <label for="u">Evidence link (https only)</label><input id="u" inputmode="url" placeholder="https://github.com/…/pull/1">
+    <label for="tx">Evidence text or file (to hash on this device)</label><textarea id="tx" placeholder="Paste the exact evidence text"></textarea><input id="f" type="file">
+    <button class="alt" onclick="doHash()">Compute SHA-256</button>
+    <label for="h">SHA-256 (hex)</label><input id="h" class="mono"><label for="n">Notes (optional)</label><textarea id="n"></textarea>
+    <p><button onclick="act('#o','SubmitContribution',['t','u','h','n'])">Submit on-chain</button></p><input id="t" type="hidden" value="${esc(id)}"><div id="o"></div>`;
+  },
+  async "/review"() {
+    const all = await q("submissions"); const p = all.filter((s) => s.status === "pending");
+    return `<h2>Review submissions</h2><p class="mut">Only reviewers added by the community admin can accept or reject. The chain rejects everyone else.</p>${p.length ? p.map((s) => sub(s) + `<div class="card"><label for="r${s.id}">Reason</label><input id="r${s.id}" placeholder="Required when rejecting"><input id="i${s.id}" type="hidden" value="${s.id}"><p class="row"><button onclick="act('#o${s.id}','AcceptSubmission',['i${s.id}','r${s.id}'])">Accept</button><button class="bad" onclick="act('#o${s.id}','RejectSubmission',['i${s.id}','r${s.id}'])">Reject</button></p><div id="o${s.id}"></div></div>`).join("") : empty("Nothing waiting for review.")}`;
+  },
+  async "/builder"(a) {
+    if (!a) return empty("Connect a wallet or open a builder address.");
+    const s = await q("submissions/contributor/" + a); const ok = s.filter((x) => x.status === "accepted");
+    return `<h2>Builder</h2><div class="mono">${esc(a)}</div><div class="card row sp"><span><b>${ok.length}</b> accepted</span><span><b>${s.filter((x) => x.status === "pending").length}</b> pending</span><span><b>${s.filter((x) => x.status === "rejected").length}</b> rejected</span></div>${s.length ? s.slice().reverse().map(sub).join("") : empty("No contributions from this address.")}`;
+  },
+  async "/history"() {
+    const [a, log] = await Promise.all([q("submissions/accepted"), q("audit")]);
+    return `<h2>Public contribution history</h2><h3>Accepted records</h3>${a.length ? a.slice().reverse().map(sub).join("") : empty("No accepted records yet.")}<h3>Audit log (append-only)</h3>${log.length ? log.slice().reverse().map((e) => `<div class="trail mut">#${e.seq} ${esc(e.kind)} · <span class="mono">${esc(short(e.actor))}</span> · ${when(e.at)}</div>`).join("") : empty("No events yet.")}`;
+  },
+  async "/community"() {
+    const cs = await q("communities");
+    return `<h2>Communities</h2>${cs.map((c) => `<div class="card"><b>#${c.id} ${esc(c.name)}</b><p>${esc(c.description)}</p><div class="mut">Admin <span class="mono">${esc(short(c.admin))}</span> · ${c.reviewers.length} reviewer(s)</div></div>`).join("") || empty("No communities yet.")}
+    <h3>Create community</h3><label for="cn">Name</label><input id="cn"><label for="cd">Description</label><textarea id="cd"></textarea><p><button onclick="act('#o1','CreateCommunity',['cn','cd'])">Create</button></p><div id="o1"></div>
+    <h3>Add task (admin)</h3><label for="ci">Community ID</label><input id="ci" inputmode="numeric"><label for="tt">Title</label><input id="tt"><label for="td">Description</label><textarea id="td"></textarea><label for="tr">Requirements</label><textarea id="tr"></textarea><p><button onclick="act('#o2','CreateTask',['ci','tt','td','tr'])">Create task</button></p><div id="o2"></div>
+    <h3>Add reviewer (admin)</h3><label for="rc">Community ID</label><input id="rc" inputmode="numeric"><label for="ra">Reviewer address (g1…)</label><input id="ra" class="mono"><p><button onclick="act('#o3','AddReviewer',['rc','ra'])">Add reviewer</button></p><div id="o3"></div>
+    <h3>Close task (admin)</h3><label for="xt">Task ID</label><input id="xt" inputmode="numeric"><p><button class="alt" onclick="act('#o4','CloseTask',['xt'])">Close task</button></p><div id="o4"></div>`;
+  },
+  async "/about"() {
+    return `<h2>About ProofTrail</h2><p>ProofTrail keeps contribution records on Gno.land so anyone can check who submitted what, who reviewed it, and the outcome.</p><h3>What is enforced on-chain</h3><p>Only the community admin creates tasks. Only listed reviewers decide. A decision can't be made twice or edited. Rejected work stays on record. Reviewers can't review themselves.</p><h3>What it does not prove</h3><p>A hash shows evidence was not altered after submission. It does not prove the work is good or true. Reviewers' judgement does.</p><h3>Network</h3><p class="mono">${esc(C.CHAIN_ID)}<br>${esc(C.REALM)}</p>${DEPLOYED ? `<a href="${esc(C.EXPLORER + C.REALM.replace("gno.land", ""))}" target="_blank" rel="noopener">View realm source on Gno.land</a>` : ""}`;
+  }
+};
+
+window.doHash = async () => {
+  const f = $("#f").files[0];
+  const buf = f ? await f.arrayBuffer() : new TextEncoder().encode(val("tx"));
+  if (!buf.byteLength) return alert("Add evidence text or choose a file first.");
+  $("#h").value = [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
+
+async function route() {
+  nav();
+  const [, r, arg] = (location.hash || "#/").split("/");
+  const key = "/" + (r || ""), app = $("#app");
+  app.innerHTML = banner() + `<p class="empty">Loading from chain…</p>`;
+  try {
+    const f = V[key]; if (!f) throw new Error("Page not found");
+    app.innerHTML = banner() + (await f(arg ? decodeURIComponent(arg) : (key === "/builder" ? wallet.address : "")));
+  } catch (e) { app.innerHTML = banner() + `<div class="msg err">${esc(e.message)}</div><p><button class="alt" onclick="route()">Try again</button></p>`; }
+  window.scrollTo(0, 0);
+}
+window.route = route; addEventListener("hashchange", route); route();
