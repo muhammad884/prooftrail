@@ -9,9 +9,24 @@ const link = (u) => (/^https:\/\/[^\s"'<>`\\]+$/.test(u) ? `<a href="${esc(u)}" 
 let wallet = { address: "" };
 
 // ---------- chain reads (real data only) ----------
+const chain = { height: "", network: "", via: "" };
 async function rpc(body) {
-  const send = (url) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
-  try { return await send(C.RPC); } catch (_) { return await send(C.PROXY); }
+  const send = async (url, via) => {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 10000);
+    try {
+      const resp = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal });
+      if (!resp.ok) throw new Error("RPC HTTP " + resp.status);
+      const j = await resp.json(); chain.via = via; return j;
+    } finally { clearTimeout(t); }
+  };
+  try { return await send(C.RPC, "direct RPC"); } catch (_) { return await send(C.PROXY, "proxy /api/rpc"); }
+}
+async function checkChain() {
+  const r = await rpc({ jsonrpc: "2.0", id: 1, method: "status", params: {} });
+  const si = r.result && r.result.sync_info, ni = r.result && r.result.node_info;
+  if (!si || !ni) throw new Error("Node status unavailable. Try again.");
+  chain.height = si.latest_block_height; chain.network = ni.network;
+  if (ni.network !== C.CHAIN_ID) throw new Error(`Wrong network: node reports "${ni.network}", expected "${C.CHAIN_ID}". Nothing was loaded.`);
 }
 async function q(path) {
   if (!DEPLOYED) throw new Error("Realm not deployed yet. Set REALM in config.js (see README).");
@@ -23,27 +38,57 @@ async function q(path) {
 }
 
 // ---------- wallet + transactions ----------
+// Adena API per docs.adena.app: AddEstablish, GetAccount (data.address, data.chainId), SwitchNetwork(chainId),
+// DoContract -> {status:"success", type:"TRANSACTION_SENT", data:{hash,height}} means ONLY "accepted into mempool".
+// Not verified on Android browsers.
 async function connect() {
-  if (!window.adena) throw new Error("Adena wallet not found in this browser. Use the gnokey command shown under each action instead.");
+  if (!window.adena) throw new Error("Adena wallet not detected in this browser (it is a browser extension; Android support is untested). Use the gnokey command shown under each action.");
   await window.adena.AddEstablish("ProofTrail");
-  const a = await window.adena.GetAccount();
-  wallet.address = a && a.data && a.data.address;
-  if (!wallet.address) throw new Error("Could not read account from Adena.");
-  nav(); return wallet.address;
+  let a = await window.adena.GetAccount();
+  if (a && a.data && a.data.chainId !== C.CHAIN_ID) {
+    await window.adena.SwitchNetwork(C.CHAIN_ID);
+    a = await window.adena.GetAccount();
+  }
+  if (!a || a.status !== "success" || !a.data || !a.data.address) throw new Error("Could not read the account from Adena.");
+  if (a.data.chainId !== C.CHAIN_ID) throw new Error(`Adena is on "${a.data.chainId}". Switch it to ${C.CHAIN_ID} and retry.`);
+  wallet.address = a.data.address; nav(); return wallet.address;
 }
-const cmd = (fn, args) => `gnokey maketx call -pkgpath "${C.REALM}" -func "${fn}" ${args.map((a) => `-args '${String(a).replace(/'/g, "'\\''")}'`).join(" ")} -gas-fee 10000ugnot -gas-wanted 10000000 -chainid ${C.CHAIN_ID} -remote ${C.RPC} YOUR_KEY_NAME`;
+const cmd = (fn, args) => `gnokey maketx call -pkgpath "${C.REALM}" -func "${fn}" ${args.map((a) => `-args '${String(a).replace(/'/g, "'\\''")}'`).join(" ")} -gas-fee 40000ugnot -gas-wanted 35000000 -chainid ${C.CHAIN_ID} -remote ${C.RPC} YOUR_KEY_NAME`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const toB64 = (h) => (/^[0-9a-fA-F]{64}$/.test(h) ? btoa(String.fromCharCode(...h.match(/../g).map((x) => parseInt(x, 16)))) : h);
+// Poll the chain for the transaction itself. Returns {ok,height,msg} or null if still unknown.
+async function confirmTx(hash) {
+  const b64 = toB64(hash);
+  for (let i = 0; i < 15; i++) {
+    await sleep(3000);
+    try {
+      const r = await rpc({ jsonrpc: "2.0", id: 1, method: "tx", params: { hash: b64 } });
+      const tr = r.result && r.result.tx_result;
+      if (tr) {
+        const err = (tr.ResponseBase && tr.ResponseBase.Error) || tr.error || null;
+        return err ? { ok: false, height: r.result.height, msg: JSON.stringify(err) } : { ok: true, height: r.result.height };
+      }
+    } catch (_) { /* not found yet: keep polling */ }
+  }
+  return null;
+}
 async function tx(box, fn, args) {
-  const out = $(box);
-  const fallback = `<p class="mut">Or run in a terminal with gnokey:</p><pre>${esc(cmd(fn, args))}</pre>`;
+  const out = $(box), show = (cls, html) => (out.innerHTML = `<div class="msg ${cls}">${html}</div>`);
+  const fallback = `<p class="mut">Or run in a terminal with gnokey, then refresh this page after it prints OK!:</p><pre>${esc(cmd(fn, args))}</pre>`;
   try {
     if (!DEPLOYED) throw new Error("Realm not deployed yet.");
+    if (fn === "SubmitContribution" && !/^[0-9a-f]{64}$/.test(args[2] || "")) throw new Error("Press “Compute SHA-256” first. The hash must come from your evidence.");
     if (!wallet.address) await connect();
-    out.innerHTML = `<div class="msg wait">Pending: confirm in your wallet…</div>`;
+    show("wait", "Waiting for your approval in the wallet…");
     const res = await window.adena.DoContract({ messages: [{ type: "/vm.m_call", value: { caller: wallet.address, send: "", pkg_path: C.REALM, func: fn, args: args.map(String) } }], gasFee: 10000, gasWanted: 10000000 });
-    if (res && res.status === "failure") throw new Error("Failed: " + (res.message || JSON.stringify(res.data || res)));
-    const h = res && res.data && res.data.hash;
-    out.innerHTML = `<div class="msg ok">Sent to the chain${h ? ". Tx hash: <span class='mono'>" + esc(h) + "</span>" : ""}. Data below updates after it is confirmed.</div>`;
-    setTimeout(route, 6000);
+    if (!res || res.status !== "success") throw new Error("Not sent: " + ((res && res.message) || "wallet rejected or failed"));
+    const hash = res.data && res.data.hash;
+    if (!hash) return show("wait", "Broadcast, but the wallet returned no hash, so it cannot be confirmed here. Refresh later to check.");
+    show("wait", `Broadcast. <b>Not confirmed yet.</b> Hash: <span class="mono">${esc(hash)}</span>`);
+    const c = await confirmTx(hash);
+    if (!c) show("wait", `Still unconfirmed after 45 seconds. Status unknown, not a success. Hash: <span class="mono">${esc(hash)}</span>. Refresh later.`);
+    else if (!c.ok) show("err", `Failed on-chain (block ${esc(c.height)}): ${esc(c.msg)}. No state changed.`);
+    else { show("ok", `Confirmed in block ${esc(c.height)}.`); setTimeout(route, 2500); }
   } catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>` + fallback; }
 }
 window.tx = tx;
@@ -56,10 +101,10 @@ function nav() {
   const h = location.hash || "#/";
   $("#nav").innerHTML = "<b>ProofTrail</b>" + pages.map(([p, n]) => `<a href="${p}" class="${h === p ? "on" : ""}">${n}</a>`).join("") + `<a href="#/builder/${esc(wallet.address)}" ${wallet.address ? "" : "hidden"}>Me</a>`;
 }
-const banner = () => `<div class="net"><span>${esc(C.CHAIN_ID)} · ${DEPLOYED ? "live on-chain data" : "<b>not deployed — no data</b>"}</span>${wallet.address ? `<span class="mono">${esc(short(wallet.address))}</span>` : `<button class="alt" onclick="connect().then(route).catch(e=>alert(e.message))">Connect wallet</button>`}</div>`;
+const banner = () => `<div class="net"><span>${esc(C.CHAIN_ID)}${chain.height ? " · block " + esc(chain.height) : ""} · ${DEPLOYED ? "live on-chain data" : "<b>not deployed — no data</b>"}</span>${wallet.address ? `<span class="mono">${esc(short(wallet.address))}</span>` : `<button class="alt" onclick="connect().then(route).catch(e=>alert(e.message))">Connect wallet</button>`}</div>`;
 window.connect = connect;
 const empty = (t, l, h) => `<div class="empty">${esc(t)}${l ? `<p><a class="btn" href="${h}">${esc(l)}</a></p>` : ""}</div>`;
-const sub = (s) => `<div class="card"><div class="row sp"><b>Submission #${s.id}</b>${tag(s.status)}</div><div class="mut">Task <a href="#/task/${s.taskId}">#${s.taskId}</a> · by <a href="#/builder/${esc(s.contributor)}" class="mono">${esc(short(s.contributor))}</a> · ${when(s.submittedAt)}</div><p>${link(s.evidenceUrl)}</p><div class="mono">SHA-256 ${esc(s.evidenceHash)}</div>${s.notes ? `<p>${esc(s.notes)}</p>` : ""}${s.status !== "pending" ? `<div class="trail mut">Reviewed by <span class="mono">${esc(short(s.reviewer))}</span> on ${when(s.reviewedAt)}${s.reviewReason ? ": " + esc(s.reviewReason) : ""}</div>` : ""}</div>`;
+const sub = (s) => `<div class="card"><div class="row sp"><b>Submission #${s.id}</b>${tag(s.status)}</div><div class="mut">Task <a href="#/task/${s.taskId}">#${s.taskId}</a> · by <a href="#/builder/${esc(s.contributor)}" class="mono">${esc(short(s.contributor))}</a> · ${when(s.submittedAt)}</div><p>${link(s.evidenceUrl)}</p><div class="mono">SHA-256 ${esc(s.evidenceHash)}</div>${s.notes ? `<p>${esc(s.notes)}</p>` : ""}${s.status !== "pending" ? `<div class="trail mut">Reviewed by <span class="mono">${esc(short(s.reviewer))}</span> on ${when(s.reviewedAt)}${s.reviewReason ? ": " + esc(s.reviewReason) : ""}</div>` : ""}<details><summary class="mut">Verify evidence on this device</summary><p class="mut">Paste the exact evidence or choose the file. A match shows these bytes equal what was hashed at submission. It does not prove who made them, that the link shows them, or that the work is good.</p><textarea id="vt${s.id}"></textarea><input id="vf${s.id}" type="file"><p><button class="alt" onclick="verifyEv(${s.id},'${esc(s.evidenceHash)}')">Check hash</button></p><div id="vo${s.id}"></div></details></div>`;
 const taskCard = (t) => `<a class="card" style="display:block;text-decoration:none;color:inherit" href="#/task/${t.id}"><div class="row sp"><b>${esc(t.title)}</b>${tag(t.status)}</div><div class="mut">Community #${t.communityId} · ${when(t.createdAt)}</div></a>`;
 
 const V = {
@@ -84,7 +129,7 @@ const V = {
     <label for="u">Evidence link (https only)</label><input id="u" inputmode="url" placeholder="https://github.com/…/pull/1">
     <label for="tx">Evidence text or file (to hash on this device)</label><textarea id="tx" placeholder="Paste the exact evidence text"></textarea><input id="f" type="file">
     <button class="alt" onclick="doHash()">Compute SHA-256</button>
-    <label for="h">SHA-256 (hex)</label><input id="h" class="mono"><label for="n">Notes (optional)</label><textarea id="n"></textarea>
+    <label for="h">SHA-256 (hex)</label><input id="h" class="mono" readonly placeholder="Press Compute SHA-256"><label for="n">Notes (optional)</label><textarea id="n"></textarea>
     <p><button onclick="act('#o','SubmitContribution',['t','u','h','n'])">Submit on-chain</button></p><input id="t" type="hidden" value="${esc(id)}"><div id="o"></div>`;
   },
   async "/review"() {
@@ -109,15 +154,23 @@ const V = {
     <h3>Close task (admin)</h3><label for="xt">Task ID</label><input id="xt" inputmode="numeric"><p><button class="alt" onclick="act('#o4','CloseTask',['xt'])">Close task</button></p><div id="o4"></div>`;
   },
   async "/about"() {
-    return `<h2>About ProofTrail</h2><p>ProofTrail keeps contribution records on Gno.land so anyone can check who submitted what, who reviewed it, and the outcome.</p><h3>What is enforced on-chain</h3><p>Only the community admin creates tasks. Only listed reviewers decide. A decision can't be made twice or edited. Rejected work stays on record. Reviewers can't review themselves.</p><h3>What it does not prove</h3><p>A hash shows evidence was not altered after submission. It does not prove the work is good or true. Reviewers' judgement does.</p><h3>Network</h3><p class="mono">${esc(C.CHAIN_ID)}<br>${esc(C.REALM)}</p>${DEPLOYED ? `<a href="${esc(C.EXPLORER + C.REALM.replace("gno.land", ""))}" target="_blank" rel="noopener">View realm source on Gno.land</a>` : ""}`;
+    return `<h2>About ProofTrail</h2><p>ProofTrail keeps contribution records on Gno.land so anyone can check who submitted what, who reviewed it, and the outcome.</p><h3>What is enforced on-chain</h3><p>Only the community admin creates tasks. Only listed reviewers decide. A decision can't be made twice or edited. Rejected work stays on record. Reviewers can't review themselves.</p><h3>What it does not prove</h3><p>A hash shows evidence was not altered after submission. It does not prove the work is good or true. Reviewers' judgement does.</p><h3>Evidence limits</h3><p>The chain stores the hash the contributor supplied. It cannot fetch or inspect the link, so it does not prove the evidence is authentic or who made it. Anyone holding the evidence can check it with “Verify evidence”.</p><h3>Where this data comes from</h3><p class="mono">Network: ${esc(chain.network)} (expected ${esc(C.CHAIN_ID)})<br>Latest block: ${esc(chain.height)}<br>Read via: ${esc(chain.via)}<br>Realm: ${esc(C.REALM)}</p><h3>Wallet</h3><p>Signing uses the Adena extension API. It is untested on Android browsers; each action also shows a gnokey command.</p>${DEPLOYED ? `<a href="${esc(C.EXPLORER + C.REALM.replace("gno.land", ""))}" target="_blank" rel="noopener">View realm source on Gno.land</a>` : ""}`;
   }
 };
 
+const sha256hex = async (buf) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map((b) => b.toString(16).padStart(2, "0")).join("");
 window.doHash = async () => {
   const f = $("#f").files[0];
   const buf = f ? await f.arrayBuffer() : new TextEncoder().encode(val("tx"));
   if (!buf.byteLength) return alert("Add evidence text or choose a file first.");
-  $("#h").value = [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  $("#h").value = await sha256hex(buf);
+};
+window.verifyEv = async (id, want) => {
+  const f = document.getElementById("vf" + id).files[0], o = document.getElementById("vo" + id);
+  const buf = f ? await f.arrayBuffer() : new TextEncoder().encode(document.getElementById("vt" + id).value);
+  if (!buf.byteLength) { o.innerHTML = '<div class="msg err">Add the evidence first.</div>'; return; }
+  const got = await sha256hex(buf);
+  o.innerHTML = got === want ? '<div class="msg ok">Match with the hash recorded on-chain.</div>' : `<div class="msg err">No match. This content differs from what was hashed.<br><span class="mono">${got}</span></div>`;
 };
 
 async function route() {
@@ -126,6 +179,7 @@ async function route() {
   const key = "/" + (r || ""), app = $("#app");
   app.innerHTML = banner() + `<p class="empty">Loading from chain…</p>`;
   try {
+    await checkChain();
     const f = V[key]; if (!f) throw new Error("Page not found");
     app.innerHTML = banner() + (await f(arg ? decodeURIComponent(arg) : (key === "/builder" ? wallet.address : "")));
   } catch (e) { app.innerHTML = banner() + `<div class="msg err">${esc(e.message)}</div><p><button class="alt" onclick="route()">Try again</button></p>`; }
