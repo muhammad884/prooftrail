@@ -1,9 +1,10 @@
-# Demo (verified path: gnokey in Termux, results shown on the website)
-Prepare: two keys (`prooftrail` admin/reviewer, `builder`), both funded from the Onyx faucet. A fresh task for each take.
-1. Website Home: show `onyx-1`, block height, counts. About page: “Where this data comes from”.
-2. Admin: `CreateTask` (gnokey). Website Tasks shows it.
-3. Builder: `SubmitContribution` with a SHA-256 of the evidence. Website Review shows `pending`.
-4. On Review, open “Verify evidence on this device”, paste the evidence: Match.
-5. Admin: `AcceptSubmission`. History shows `accepted`, reason, and the audit log.
-6. Run `AcceptSubmission` again: it fails with “already accepted”.
-Say plainly: the hash proves the bytes are unchanged, not that the work is true or good. Do not present Adena signing as working until tested on Android.
+# Demo (reliable path: gnokey in Termux for actions, website for results)
+Prepare: keys `prooftrail` (admin/reviewer) and `builder`, both funded from the Onyx faucet.
+1. Home: show `onyx-1`, block height, counts. About: “Where this data comes from”.
+2. Admin: `CreateTask` with gnokey. Tasks page shows it.
+3. Builder: `SubmitContribution` with a SHA-256 of the evidence. Review page shows `pending`.
+4. Review: “Verify evidence on this device”, paste the evidence: Match (integrity only).
+5. Admin: `AcceptSubmission`. History shows `accepted`, reason, audit log.
+6. Run `AcceptSubmission` again: fails with “already accepted”.
+Optional, honest wallet moment: create a community from the website with Adena. If Adena says “rejected by the user”, wait: the app checks the chain and reports whether it went through. Say this plainly; do not present it as a clean confirmation.
+Say plainly: a matching hash shows these exact bytes are what was hashed; it does not prove authenticity, authorship, or quality.

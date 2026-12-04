@@ -145,7 +145,7 @@ const V = {
     return `<h2>${esc(t.title)}</h2>${tag(t.status)}<p>${esc(t.description)}</p><h3>Requirements</h3><p>${esc(t.requirements) || "<span class=mut>None listed.</span>"}</p>${t.status === "open" ? `<a class="btn" href="#/submit/${t.id}">Submit contribution</a>` : ""}<h3>Public record</h3>${s.length ? s.map(sub).join("") : empty("No submissions yet.")}`;
   },
   async "/submit"(id) {
-    return `<h2>Submit contribution to task #${esc(id)}</h2><p class="mut">The hash proves the evidence has not changed since you submitted. It does not prove the work is good — reviewers decide that.</p>
+    return `<h2>Submit contribution to task #${esc(id)}</h2><p class="mut">The hash lets anyone who holds this exact evidence check it matches what you submitted. It does not prove the link shows it, who made it, or that the work is good. Reviewers decide that.</p>
     <label for="u">Evidence link (https only)</label><input id="u" inputmode="url" placeholder="https://github.com/…/pull/1">
     <label for="tx">Evidence text or file (to hash on this device)</label><textarea id="tx" placeholder="Paste the exact evidence text"></textarea><input id="f" type="file">
     <button class="alt" onclick="doHash()">Compute SHA-256</button>
@@ -174,7 +174,7 @@ const V = {
     <h3>Close task (admin)</h3><label for="xt">Task ID</label><input id="xt" inputmode="numeric"><p><button class="alt" onclick="act('#o4','CloseTask',['xt'])">Close task</button></p><div id="o4"></div>`;
   },
   async "/about"() {
-    return `<h2>About ProofTrail</h2><p>ProofTrail keeps contribution records on Gno.land so anyone can check who submitted what, who reviewed it, and the outcome.</p><h3>What is enforced on-chain</h3><p>Only the community admin creates tasks. Only listed reviewers decide. A decision can't be made twice or edited. Rejected work stays on record. Reviewers can't review themselves.</p><h3>What it does not prove</h3><p>A hash shows evidence was not altered after submission. It does not prove the work is good or true. Reviewers' judgement does.</p><h3>Evidence limits</h3><p>The chain stores the hash the contributor supplied. It cannot fetch or inspect the link, so it does not prove the evidence is authentic or who made it. Anyone holding the evidence can check it with “Verify evidence”.</p><h3>Where this data comes from</h3><p class="mono">Network: ${esc(chain.network)} (expected ${esc(C.CHAIN_ID)})<br>Latest block: ${esc(chain.height)}<br>Read via: ${esc(chain.via)}<br>Realm: ${esc(C.REALM)}</p><h3>Wallet</h3><p>Signing uses the Adena extension API. It is untested on Android browsers; each action also shows a gnokey command.</p>${DEPLOYED ? `<a href="${esc(C.EXPLORER + C.REALM.replace("gno.land", ""))}" target="_blank" rel="noopener">View realm source on Gno.land</a>` : ""}`;
+    return `<h2>About ProofTrail</h2><p>ProofTrail keeps contribution records on Gno.land so anyone can check who submitted what, who reviewed it, and the outcome.</p><h3>What is enforced on-chain</h3><p>Only the community admin creates tasks. Only listed reviewers decide. A decision can't be made twice or edited. Rejected work stays on record. Reviewers can't review themselves.</p><h3>What it does not prove</h3><p>A hash lets anyone holding the exact evidence check it matches what was submitted (integrity only). It does not prove authenticity, authorship, or that the work is good or true. Reviewers' judgement does.</p><h3>Evidence limits</h3><p>The chain stores the hash the contributor supplied. It cannot fetch or inspect the link, so it does not prove the evidence is authentic or who made it. Anyone holding the evidence can check it with “Verify evidence”.</p><h3>Where this data comes from</h3><p class="mono">Network: ${esc(chain.network)} (expected ${esc(C.CHAIN_ID)})<br>Latest block: ${esc(chain.height)}<br>Read via: ${esc(chain.via)}<br>Realm: ${esc(C.REALM)}</p><h3>Wallet</h3><p>Signing uses the Adena extension API. It is untested on Android browsers; each action also shows a gnokey command.</p>${DEPLOYED ? `<a href="${esc(C.EXPLORER + C.REALM.replace("gno.land", ""))}" target="_blank" rel="noopener">View realm source on Gno.land</a>` : ""}`;
   }
 };
 
@@ -190,7 +190,7 @@ window.verifyEv = async (id, want) => {
   const buf = f ? await f.arrayBuffer() : new TextEncoder().encode(document.getElementById("vt" + id).value);
   if (!buf.byteLength) { o.innerHTML = '<div class="msg err">Add the evidence first.</div>'; return; }
   const got = await sha256hex(buf);
-  o.innerHTML = got === want ? '<div class="msg ok">Match with the hash recorded on-chain.</div>' : `<div class="msg err">No match. This content differs from what was hashed.<br><span class="mono">${got}</span></div>`;
+  o.innerHTML = got === want ? '<div class="msg ok">Match: these exact bytes produce the hash recorded on-chain (integrity only, not authenticity or quality).</div>' : `<div class="msg err">No match. This content differs from what was hashed.<br><span class="mono">${got}</span></div>`;
 };
 
 async function route() {
