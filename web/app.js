@@ -72,6 +72,17 @@ async function confirmTx(hash) {
   }
   return null;
 }
+async function findMyEvent(before) {
+  if (before === null) return null;
+  for (let i = 0; i < 5; i++) {
+    await sleep(4000);
+    try {
+      const ev = (await q("audit")).filter((e) => e.seq > before && e.actor === wallet.address);
+      if (ev.length) return ev[ev.length - 1];
+    } catch (_) { /* keep trying */ }
+  }
+  return null;
+}
 async function tx(box, fn, args) {
   const out = $(box), show = (cls, html) => (out.innerHTML = `<div class="msg ${cls}">${html}</div>`);
   const fallback = `<p class="mut">Or run in a terminal with gnokey, then refresh this page after it prints OK!:</p><pre>${esc(cmd(fn, args))}</pre>`;
@@ -79,9 +90,17 @@ async function tx(box, fn, args) {
     if (!DEPLOYED) throw new Error("Realm not deployed yet.");
     if (fn === "SubmitContribution" && !/^[0-9a-f]{64}$/.test(args[2] || "")) throw new Error("Press “Compute SHA-256” first. The hash must come from your evidence.");
     if (!wallet.address) await connect();
+    let before = null;
+    try { before = (await q("stats")).events; } catch (_) { /* cannot cross-check */ }
     show("wait", "Waiting for your approval in the wallet…");
     const res = await window.adena.DoContract({ messages: [{ type: "/vm.m_call", value: { caller: wallet.address, send: "", pkg_path: C.REALM, func: fn, args: args.map(String) } }], gasFee: 10000, gasWanted: 10000000 });
-    if (!res || res.status !== "success") throw new Error("Not sent: " + ((res && res.message) || "wallet rejected or failed"));
+    if (!res || res.status !== "success") {
+      const why = (res && res.message) || "the wallet did not confirm";
+      show("wait", `Wallet said: ${esc(why)}. Checking whether the chain recorded it anyway…`);
+      const ev = await findMyEvent(before);
+      if (ev) { show("ok", `The wallet said “${esc(why)}”, but the chain recorded your action (audit event #${ev.seq}, ${esc(ev.kind)}). It went through.`); setTimeout(route, 2500); return; }
+      throw new Error("Not recorded on-chain after 20 seconds. Wallet said: " + why);
+    }
     const hash = res.data && res.data.hash;
     if (!hash) return show("wait", "Broadcast, but the wallet returned no hash, so it cannot be confirmed here. Refresh later to check.");
     show("wait", `Broadcast. <b>Not confirmed yet.</b> Hash: <span class="mono">${esc(hash)}</span>`);

@@ -15,7 +15,7 @@ Flow: community creates task → builder submits evidence → reviewer accepts o
 | RPC proxy | 14 mock-based tests pass (`node scripts/test-proxy.js`); never exercised against a real outage |
 | End-to-end flow on Onyx | Done with gnokey (two keys): community, task, submit, accept; History page showed it |
 | Web app reads real chain data | Yes. It checks the node reports `onyx-1`, then queries the realm. Compare with `sh scripts/verify-live.sh` |
-| Wallet signing in the web app (Adena) | **Not tested on Android.** Adena is a browser extension; Android support unknown. Gas parameters passed to `DoContract` are unverified. Use the gnokey command each action displays |
+| Wallet (Adena) | Connecting and signing observed on an Android browser (owner, 2026-12-04): a transaction from the web app created communities #2 and #3 under the Adena address. The app wrongly displayed “rejected by the user” after the popup was closed although the chain had recorded the action; it now cross-checks the chain's audit log. “Confirmed in block…” polling has not yet been observed. Gas parameters worked in that test. The gnokey command shown under each action works regardless |
 
 ## Evidence integrity: what the hash does and does not prove
 The realm checks only that `evidenceHash` is 64 lowercase hex characters. It stores the hash the contributor supplied; it cannot fetch the link or recompute the hash. So the chain does **not** prove the evidence is authentic, genuine, or that the work is good. What you can verify: anyone who holds the evidence can use “Verify evidence on this device” on a submission to check that those exact bytes match the recorded hash, so the content was not swapped after submission. Reviewers decide quality.
