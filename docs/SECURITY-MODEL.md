@@ -1,4 +1,7 @@
-# Security
+# Security model
+
+How to report a vulnerability: see [SECURITY.md](../SECURITY.md). This document describes what the realm enforces and what it does not guarantee.
+
 Enforced by the realm (tests: `realm/prooftrail_test.gno`, `realm/prooftrail_edge_test.gno`; recorded results: `docs/TEST_RESULTS.md`):
 - Admin-only: CreateTask, UpdateTask, CloseTask, AddReviewer, RemoveReviewer.
 - Reviewer-only decisions, scoped to the submission's own community; no self-review; removed reviewers lose access.
