@@ -124,10 +124,116 @@ const banner = () => `<div class="net"><span>${esc(C.CHAIN_ID)}${chain.height ? 
 window.connect = connect;
 window.disconnect = () => { wallet.address = ""; route(); };
 const empty = (t, l, h) => `<div class="empty">${esc(t)}${l ? `<p><a class="btn" href="${h}">${esc(l)}</a></p>` : ""}</div>`;
-const sub = (s) => `<div class="card"><div class="row sp"><b>Submission #${s.id}</b>${tag(s.status)}</div><div class="mut">Task <a href="#/task/${s.taskId}">#${s.taskId}</a> · by <a href="#/builder/${esc(s.contributor)}" class="mono">${esc(short(s.contributor))}</a> · ${when(s.submittedAt)}</div><p>${link(s.evidenceUrl)}</p><div class="mono">SHA-256 ${esc(s.evidenceHash)}</div>${s.notes ? `<p>${esc(s.notes)}</p>` : ""}${s.status !== "pending" ? `<div class="trail mut">Reviewed by <span class="mono">${esc(short(s.reviewer))}</span> on ${when(s.reviewedAt)}${s.reviewReason ? ": " + esc(s.reviewReason) : ""}</div>` : ""}<details><summary class="mut">Verify evidence on this device</summary><p class="mut">Paste the exact evidence or choose the file. A match shows these bytes equal what was hashed at submission. It does not prove who made them, that the link shows them, or that the work is good.</p><textarea id="vt${s.id}"></textarea><input id="vf${s.id}" type="file"><p><button class="alt" onclick="verifyEv(${s.id},'${esc(s.evidenceHash)}')">Check hash</button></p><div id="vo${s.id}"></div></details></div>`;
+const sub = (s) => `<div class="card"><div class="row sp"><a href="#/verify/${s.id}"><b>Submission #${s.id}</b></a>${tag(s.status)}</div><div class="mut">Task <a href="#/task/${s.taskId}">#${s.taskId}</a> · by <a href="#/builder/${esc(s.contributor)}" class="mono">${esc(short(s.contributor))}</a> · ${when(s.submittedAt)}</div><p>${link(s.evidenceUrl)}</p><div class="mono">SHA-256 ${esc(s.evidenceHash)}</div>${s.notes ? `<p>${esc(s.notes)}</p>` : ""}${s.status !== "pending" ? `<div class="trail mut">Reviewed by <span class="mono">${esc(short(s.reviewer))}</span> on ${when(s.reviewedAt)}${s.reviewReason ? ": " + esc(s.reviewReason) : ""}</div>` : ""}<details><summary class="mut">Verify evidence on this device</summary><p class="mut">Paste the exact evidence or choose the file. A match shows these bytes equal what was hashed at submission. It does not prove who made them, that the link shows them, or that the work is good.</p><textarea id="vt${s.id}"></textarea><input id="vf${s.id}" type="file"><p><button class="alt" onclick="verifyEv(${s.id},'${esc(s.evidenceHash)}')">Check hash</button></p><div id="vo${s.id}"></div></details></div>`;
 const taskCard = (t) => `<a class="card" style="display:block;text-decoration:none;color:inherit" href="#/task/${t.id}"><div class="row sp"><b>${esc(t.title)}</b>${tag(t.status)}</div><div class="mut">Community #${t.communityId} · ${when(t.createdAt)}</div></a>`;
 
+// ---------- public verification page: #/verify/<submission-id> ----------
+// The realm has no single-submission endpoint, so this reads api/submissions, tasks, communities and audit
+// and selects the record by ID in the browser. Nothing here is invented: every field comes from the realm.
+const VALID_ID = /^[1-9][0-9]{0,8}$/;
+const hexOk = (h) => /^[0-9a-f]{64}$/.test(h || "");
+function evidenceHost(u) { try { const x = new URL(u); return x.protocol === "https:" ? x.hostname : ""; } catch (_) { return ""; } }
+// Reviewer set of a community just before audit event `seq`, rebuilt from the append-only log (null if the log cannot show it).
+function reviewerSetAt(audit, cid, seq) {
+  const set = new Set(); let seen = false;
+  for (const e of audit) {
+    if (e.seq >= seq || e.subject !== cid) continue;
+    if (e.kind === "community_created") { set.add(e.actor); seen = true; }
+    else if (e.kind === "reviewer_added") set.add(e.detail);
+    else if (e.kind === "reviewer_removed") set.delete(e.detail);
+  }
+  return seen ? set : null;
+}
+function authorizationNote(s, audit) {
+  if (s.status === "pending" || !s.reviewer) return "";
+  const ev = audit.find((e) => e.kind === "review_" + s.status && e.subject === s.id);
+  const set = ev ? reviewerSetAt(audit, s.communityId, ev.seq) : null;
+  if (!ev) return `<p class="mut">Reviewer authorization could not be established: the decision event was not found in the audit log.</p>`;
+  if (!set) return `<p class="mut">Reviewer authorization could not be established: the community's creation event was not found in the audit log.</p>`;
+  return set.has(s.reviewer)
+    ? `<p class="mut">Derived from the audit log: this address was an authorized reviewer of the community when it decided.</p>`
+    : `<p class="msg err">The audit log does NOT show this address as an authorized reviewer at decision time. Inspect the log below.</p>`;
+}
+const claim = (label, chip, body) => `<div class="claim"><div class="row sp"><span class="k">${label}</span>${chip}</div>${body}</div>`;
+const evRow = (e) => `<div class="trail mut">#${esc(e.seq)} ${esc(e.kind)} · <span class="mono">${esc(e.actor)}</span> · ${when(e.at)}${e.detail ? "<br>" + esc(e.detail) : ""}</div>`;
+
+async function verifyPage(raw) {
+  const id = String(raw == null ? "" : raw).trim();
+  if (!VALID_ID.test(id)) return `<h2>Invalid submission ID</h2><div class="msg err">“${esc(id)}” is not a valid submission ID. Use a positive whole number, for example <span class="mono">#/verify/1</span>.</div><p><a class="btn alt" href="#/history">Public history</a></p>`;
+  let subs, tasks, comms, audit;
+  try {
+    [subs, tasks, comms, audit] = await Promise.all([q("submissions"), q("tasks"), q("communities"), q("audit")]);
+    for (const a of [subs, tasks, comms, audit]) if (!Array.isArray(a)) throw new Error("Unexpected response from the realm");
+  } catch (e) {
+    return `<h2>Record #${id}</h2><div class="msg err">Could not read the chain: ${esc(e.message)}. This does not mean the record does not exist.</div><p><button class="alt" onclick="route()">Try again</button></p>`;
+  }
+  const blockTxt = chain.height ? "block " + esc(chain.height) : "an unknown block";
+  const s = subs.find((x) => String(x.id) === id);
+  if (!s) return `<h2>Record #${id}</h2><div class="msg err">No submission with ID ${id} exists in this realm (latest block seen: ${esc(chain.height || "unknown")}). If it was only just submitted, wait for confirmation and try again.</div><p><a class="btn alt" href="#/history">Public history</a></p>`;
+
+  const task = tasks.find((t) => t.id === s.taskId), comm = comms.find((c) => c.id === s.communityId);
+  const host = evidenceHost(s.evidenceUrl), canCheck = hexOk(s.evidenceHash);
+  const mine = audit.filter((e) => e.subject === s.id && (e.kind === "submitted" || String(e.kind).indexOf("review_") === 0));
+  const ctx = audit.filter((e) => e.subject === s.communityId && ["community_created", "reviewer_added", "reviewer_removed"].includes(e.kind));
+  const decided = s.status === "accepted" || s.status === "rejected";
+
+  const decision = s.status === "pending"
+    ? "<p>No decision yet. An authorized reviewer has not accepted or rejected this submission.</p>"
+    : decided
+      ? `<p>${esc(s.status === "accepted" ? "Accepted" : "Rejected")} by <span class="mono">${esc(s.reviewer)}</span> on ${when(s.reviewedAt)}.</p><p>Reason: ${s.reviewReason ? esc(s.reviewReason) : '<span class="mut">none given</span>'}</p>${authorizationNote(s, audit)}`
+      : `<p class="mut">Unrecognized status “${esc(s.status)}”.</p>`;
+
+  const integrity = canCheck
+    ? `<p class="mut">Not checked. Paste the exact evidence or choose the file to compare it with the recorded hash on this device.</p><textarea id="vt${id}" aria-label="Evidence text"></textarea><input id="vf${id}" type="file" aria-label="Evidence file"><p><button class="alt" onclick="checkIntegrity('${id}','${esc(s.evidenceHash)}')">Check hash</button></p><div id="vo${id}"></div>`
+    : `<p class="mut">${s.evidenceHash ? "The recorded hash is not a valid SHA-256 value, so evidence cannot be compared." : "No hash is recorded, so evidence cannot be compared."}</p>`;
+  const integrityChip = canCheck ? `<span class="tag na" id="ci${id}">not checked</span>` : `<span class="tag na">cannot be checked</span>`;
+
+  const q1 = `gnokey query vm/qrender -data "${C.REALM}:api/submissions/task/${s.taskId}" -remote ${C.RPC}`;
+  const q2 = `gnokey query vm/qrender -data "${C.REALM}:api/audit" -remote ${C.RPC}`;
+  const explorer = C.EXPLORER ? C.EXPLORER + C.REALM.replace("gno.land", "") : "";
+  const independent = `<p class="mut">Do not rely on this page alone. Read the realm yourself and compare:</p><pre>${esc(q1)}</pre><pre>${esc(q2)}</pre><p class="mut">Find submission ${id} in the first output and its events in the second. To hash evidence yourself: <span class="mono">printf '%s' 'EXACT TEXT' | sha256sum</span> or <span class="mono">sha256sum FILE</span>, then compare with the recorded hash.</p>${explorer ? `<p><a href="${esc(explorer)}" target="_blank" rel="noopener noreferrer">Realm source on Gno.land</a></p>` : ""}`;
+
+  return `<h2>Contribution record #${id}</h2>
+<p class="mut">This page shows what is recorded on-chain and lets you check it yourself. It is not a certificate. A recorded approval is a reviewer's judgement, not independent verification.</p>
+<div class="row"><button class="alt" onclick="copyProofLink('${id}')">Copy link</button><span id="cp${id}" class="mut"></span></div>
+<div class="card">
+${claim("On-chain record", '<span class="tag open">found</span>', `<p class="mut">Read from the realm via ${esc(chain.via || "RPC")}; latest block seen when this page loaded: ${blockTxt}.</p>`)}
+${claim("Reviewer decision", tag(s.status), decision)}
+${claim("Evidence integrity", integrityChip, integrity)}
+${claim("Independent verification", '<span class="tag na">your own check</span>', independent)}
+</div>
+<h3>Record</h3>
+<div class="card">
+<div class="k">Contributor</div><p><a class="mono" href="#/builder/${esc(s.contributor)}">${esc(s.contributor)}</a></p><p class="mut">A wallet address is not proof of real-world identity.</p>
+<div class="k">Community</div><p>${comm ? esc(comm.name) + " (#" + esc(comm.id) + ")" : "Community #" + esc(s.communityId) + " (not found in the community list)"}</p>
+<div class="k">Task</div><p>${task ? `<a href="#/task/${esc(task.id)}">${esc(task.title)}</a>` : "Task #" + esc(s.taskId) + " (not found in the task list)"}</p>
+<div class="k">Submitted</div><p>${when(s.submittedAt)}</p>
+<div class="k">Evidence link</div>${s.evidenceUrl ? `<p>${link(s.evidenceUrl)}</p><p class="mut">${host ? "Site: <b>" + esc(host) + "</b>. " : "Not an https link, so it is shown as text only. "}ProofTrail does not fetch or check what this link shows, and the page it points to can change.</p>` : '<p class="mut">No evidence link recorded.</p>'}
+<div class="k">Recorded evidence hash (SHA-256)</div>${s.evidenceHash ? `<p class="mono">${esc(s.evidenceHash)}</p><p class="mut">Supplied by the contributor. The realm checks only its format. It cannot show authorship, authenticity, quality, or that the work was done.</p>` : '<p class="mut">No hash recorded.</p>'}
+${s.notes ? `<div class="k">Notes from the contributor</div><p>${esc(s.notes)}</p>` : ""}
+</div>
+<h3>Audit history (append-only)</h3>
+${mine.length ? mine.map(evRow).join("") : '<div class="empty">No audit events were found for this submission.</div>'}
+${ctx.length ? `<details><summary class="mut">Community reviewer history used for the authorization check</summary>${ctx.map(evRow).join("")}</details>` : ""}
+<h3>Realm reference</h3>
+<p class="mono">${esc(C.CHAIN_ID)} · ${esc(C.REALM)}</p>`;
+}
+window.verifyPage = verifyPage;
+window.checkIntegrity = async (id, want) => {
+  const f = document.getElementById("vf" + id).files[0], o = document.getElementById("vo" + id), chip = document.getElementById("ci" + id);
+  const buf = f ? await f.arrayBuffer() : new TextEncoder().encode(document.getElementById("vt" + id).value);
+  if (!buf.byteLength) { o.innerHTML = '<div class="msg err">Add the evidence first.</div>'; return; }
+  const got = await sha256hex(buf);
+  if (got === want) { chip.className = "tag open"; chip.textContent = "match"; o.innerHTML = '<div class="msg ok">These exact bytes produce the recorded hash. This is an integrity check only: it does not show who made the evidence, that the link shows it, or that the work is good.</div>'; }
+  else { chip.className = "tag rejected"; chip.textContent = "no match"; o.innerHTML = `<div class="msg err">No match. This content differs from what was hashed.<br><span class="mono">${esc(got)}</span></div>`; }
+};
+window.copyProofLink = async (id) => {
+  const url = location.origin + location.pathname + "#/verify/" + id, o = document.getElementById("cp" + id);
+  try { await navigator.clipboard.writeText(url); o.textContent = "Link copied"; } catch (_) { o.textContent = url; }
+};
+
 const V = {
+  async "/verify"(id) { return verifyPage(id); },
   async "/"() {
     const [st, acc] = await Promise.all([q("stats"), q("submissions/accepted")]);
     return `<h1>Verifiable contributions. Transparent history.</h1><p>Communities post tasks. Builders submit evidence. Reviewers accept or reject with a reason. Every step is a public on-chain record.</p><p class="row"><a class="btn" href="#/tasks">Find a task</a><a class="btn alt" href="#/community">Start a community</a></p>

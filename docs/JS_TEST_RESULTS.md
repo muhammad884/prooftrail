@@ -1,9 +1,8 @@
 # JS test results (generated, not hand-edited)
-Date (UTC): 2026-12-04T07:09:13Z
+Date (UTC): 2026-12-05T12:34:11Z
 node: v24.17.0
-Commit: 52d183c
 
-## RPC proxy (scripts/test-proxy.js)
+## RPC proxy
 ```
 PASS GET rejected -> 405
 PASS malformed JSON string -> 400
@@ -22,7 +21,7 @@ PASS status allowed -> 200
 ALL PASSED
 ```
 
-## Transaction-state logic, mocked wallet and RPC (scripts/test-tx-flow.js)
+## Transaction-state logic (mocked wallet and RPC)
 ```
 PASS broadcast then CONFIRMED
 PASS broadcast then FAILED on-chain
@@ -32,5 +31,35 @@ PASS wallet says rejected, chain recorded it
 PASS wallet says rejected, chain has nothing
 PASS someone else's event is not mine
 PASS bad hash blocked before wallet
+ALL PASSED
+```
+
+## Verification page (mocked RPC)
+```
+PASS valid pending submission shows record, 4 separate checks, Not checked
+PASS accepted submission: reviewer, reason, authorization derived from audit
+PASS rejected submission keeps reason and shows rejected tag
+PASS reviewer removed before deciding -> audit-derived warning
+PASS reviewer added before deciding -> authorized
+PASS missing submission id -> clear 'No submission', not an error
+PASS invalid ID "abc" -> rejected without any RPC call
+PASS invalid ID "0" -> rejected without any RPC call
+PASS invalid ID "-1" -> rejected without any RPC call
+PASS invalid ID "1.5" -> rejected without any RPC call
+PASS invalid ID "" -> rejected without any RPC call
+PASS invalid ID "1e3" -> rejected without any RPC call
+PASS invalid ID "99999999999999999999" -> rejected without any RPC call
+PASS invalid ID "1 2" -> rejected without any RPC call
+PASS invalid ID "<script>" -> rejected without any RPC call
+PASS RPC failure (http500) -> 'Could not read', never 'No submission'
+PASS RPC failure (rpcerror) -> 'Could not read', never 'No submission'
+PASS RPC failure (notarray) -> 'Could not read', never 'No submission'
+PASS missing evidence (no URL, no hash) -> says so, integrity cannot be checked
+PASS invalid recorded hash -> flagged, not checkable
+PASS missing audit history -> record still shown, nothing invented
+PASS hostile text is escaped; non-https link is not clickable
+PASS integrity check: matching bytes -> match; different bytes -> no match
+PASS route #/verify/1 renders through the real router; History links to it
+24/24 passed
 ALL PASSED
 ```
