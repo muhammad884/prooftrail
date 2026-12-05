@@ -26,3 +26,5 @@ pre{white-space:pre-wrap;word-break:break-all;background:var(--card);border:1px 
 .claim{border-top:1px solid var(--line);padding:12px 0}.claim:first-child{border-top:0}
 .k{font-size:.78rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
 .tag.na{color:var(--mut)}
+/* long-text wrapping */
+.card a,.card p,.trail{overflow-wrap:anywhere}
