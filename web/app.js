@@ -184,7 +184,7 @@ async function verifyPage(raw) {
       : `<p class="mut">Unrecognized status “${esc(s.status)}”.</p>`;
 
   const integrity = canCheck
-    ? `<p class="mut">Not checked. Paste the exact evidence or choose the file to compare it with the recorded hash on this device.</p><textarea id="vt${id}" aria-label="Evidence text"></textarea><input id="vf${id}" type="file" aria-label="Evidence file"><p><button class="alt" onclick="checkIntegrity('${id}','${esc(s.evidenceHash)}')">Check hash</button></p><div id="vo${id}"></div>`
+    ? `<p class="mut">Paste the exact evidence or choose the file to compare it with the recorded hash on this device. Nothing is compared until you press Check hash.</p><textarea id="vt${id}" aria-label="Evidence text"></textarea><input id="vf${id}" type="file" aria-label="Evidence file"><p><button class="alt" onclick="checkIntegrity('${id}','${esc(s.evidenceHash)}')">Check hash</button></p><div id="vo${id}"></div>`
     : `<p class="mut">${s.evidenceHash ? "The recorded hash is not a valid SHA-256 value, so evidence cannot be compared." : "No hash is recorded, so evidence cannot be compared."}</p>`;
   const integrityChip = canCheck ? `<span class="tag na" id="ci${id}">not checked</span>` : `<span class="tag na">cannot be checked</span>`;
 
