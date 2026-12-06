@@ -146,7 +146,8 @@ window.toggleMore = () => {
 let pendingAct = null;
 window.confirmAct = (box, fn, ids, msg, check) => {
   const err = check && check();
-  if (err) { $(box).innerHTML = `<div class="msg err">${esc(err)}</div>`; return; }
+  $(box).innerHTML = err ? `<div class="msg err">${esc(err)}</div>` : "";
+  if (err) return;
   pendingAct = { box, fn, ids };
   const sh = document.getElementById("sheet");
   sh.innerHTML = `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="sheetMsg"><p id="sheetMsg">${esc(msg.replace("{0}", ids.length ? val(ids[0]).trim() : ""))}</p><div class="row"><button id="sheetyes" class="bad" onclick="sheetYes()">Confirm</button><button class="alt" onclick="sheetNo()">Cancel</button></div></div>`;

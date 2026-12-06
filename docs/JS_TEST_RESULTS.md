@@ -1,5 +1,5 @@
 # JS test results (generated, not hand-edited)
-Date (UTC): 2026-12-06T05:02:09Z
+Date (UTC): 2026-12-06T21:49:39Z
 node: v24.17.0
 
 ## test-proxy
@@ -101,11 +101,12 @@ PASS active tab for #/verify/9 is #/history
 PASS a page outside the tabs (#/about) highlights no tab
 PASS More menu toggles and the profile link appears after connecting
 PASS Reject without a reason: error shown, no dialog, wallet never called
+PASS a stale 'reason required' message is cleared once the reason is filled
 PASS Reject with a reason: dialog first; Cancel sends nothing
 PASS Reject confirmed: exactly one wallet request with the right function and arguments
 PASS Close task: invalid ID blocked; valid ID asks first, then sends once
 PASS the real Review and Community views use the confirmation (no direct Reject/Close buttons left)
-15/15 passed
+16/16 passed
 ALL PASSED
 ```
 

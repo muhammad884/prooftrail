@@ -7,6 +7,15 @@ ProofTrail is an on-chain contribution verification platform that helps communit
 - Web app: https://prooftrail-web.vercel.app
 - Realm on Onyx: [`gno.land/r/g1nnfdg26xumukuxjevxtfz2wv09dt6x0zwmjmpr/prooftrail`](https://onyx.testnets.gno.land/r/g1nnfdg26xumukuxjevxtfz2wv09dt6x0zwmjmpr/prooftrail)
 
+## Check it yourself (about two minutes)
+1. Open the live app on a phone: https://prooftrail-web.vercel.app
+2. A reviewed record and its proof page: https://prooftrail-web.vercel.app/#/verify/2 (accepted) and https://prooftrail-web.vercel.app/#/verify/3 (rejected, with the reviewer's reason).
+3. A contributor profile: https://prooftrail-web.vercel.app/#/u/g1e9289jht47p6rgs9cmyg928ux74h9vz5w5urj7
+4. On the page for #2, paste `Verification page documentation by builder` under "Evidence integrity" and press Check hash. It matches the hash recorded on-chain.
+5. Do not rely on the page alone: read the realm yourself with the `gnokey query` commands shown under "Independent verification", or open the realm source on Onyx (link above).
+
+A match only shows that those exact bytes produce the recorded hash. It does not show who made them, that the link shows them, or that the work is good.
+
 ## Why it exists
 Contribution records are scattered across GitHub, chat, and spreadsheets. ProofTrail keeps one public record of who submitted what, who reviewed it, the decision and its reason, and the evidence hash, with rules enforced by a Gno realm rather than by a web server.
 
@@ -45,6 +54,7 @@ A single Gno realm holds the state and enforces the rules. A static web app read
 - Chain ID: `onyx-1`; RPC: `https://rpc.onyx.testnets.gno.land:443`; faucet: https://faucet.gno.land
 - Deployed at block 1605709 (deploy tx hash `ifoclGMWtYzvv1PmqX25mt5sGro6D5kV+G9pa0+eVV8=`).
 - The chain holds several test communities created while testing; chain records cannot be deleted.
+- Community #8 "ProofTrail Demo" (tasks #2 and #3; submission #2 accepted, #3 rejected) was created for demonstrations.
 
 ## What was verified
 | Item | Status |
@@ -54,8 +64,9 @@ A single Gno realm holds the state and enforces the rules. A static web app read
 | RPC proxy tests | 14 pass (`node scripts/test-proxy.js`), stubbed upstream; output in [docs/JS_TEST_RESULTS.md](docs/JS_TEST_RESULTS.md) |
 | Transaction-state tests | 8 pass (`node scripts/test-tx-flow.js`) against a mocked wallet and mocked RPC; output in [docs/JS_TEST_RESULTS.md](docs/JS_TEST_RESULTS.md). The real `tx` RPC response for a successful transaction and for an unknown hash was checked against Onyx on 2026-12-04 (`scripts/verify-tx-poll.sh`); the response for a transaction that failed on-chain has not been observed |
 | Public verification page | 24 mock tests pass (`node scripts/test-verify.js`): valid, missing, invalid ID, RPC failure, accepted, rejected, missing evidence, missing audit. Observed 2026-12-05 in Node (not a browser) against the real Onyx realm: record #1 was read correctly, #99 was reported as missing, an invalid ID was rejected, and the hash check matched the recorded hash for the original evidence text and did not match for a changed text. One earlier run could not reach the RPC for an unknown reason (curl to the same RPC succeeded); a repeat worked. Also observed 2026-12-05 in an Android browser on a Vercel preview deployment of this branch: the page read the realm with direct RPC, showed record #1 as found and accepted with its audit history, the hash check matched the original evidence text, Copy link worked, and a missing ID and an invalid ID showed the expected messages. A changed text also produced a no-match result in the browser, and the production site was confirmed to be unchanged (no verification page) before any merge. The verification page was also observed on the production site (prooftrail-web.vercel.app/#/verify/1) in the same browser: record #1 found and accepted, read with direct RPC. Not observed on production: the hash check and Copy link (seen only on the preview), other browsers or devices |
-| Contributor profile page | 18 mock tests pass (`node scripts/test-profile.js`): counts, grouping, invalid addresses (no RPC call), RPC failure, escaping. Observed 2026-12-06 in an Android browser on a Vercel preview deployment, against the real Onyx realm: the profile of the contributor of submission #1 showed 1 accepted, 0 pending, 0 rejected, with its community and record. The same profile and counts were also observed on the production site (prooftrail-web.vercel.app) in the same browser. Not observed: the invalid-address page, a profile with pending or rejected records, dark mode, other devices |
-| Navigation, confirmations, colours | 15 mock tests pass (`node scripts/test-ui.js`); text contrast of the colour tokens checked in both themes by `node scripts/check-contrast.js`. Observed 2026-12-06 on the same preview deployment: the tab bar (Home, Tasks, Review, History, More), the More menu, the new Home layout, and the Close task confirmation dialog appearing before anything is sent. The tab bar was also seen on the production site. Not observed: the Reject dialog (no pending submission exists), pressing Cancel or Confirm, the confirmation dialog on production, dark mode, other devices |
+| Contributor profile page | 18 mock tests pass (`node scripts/test-profile.js`): counts, grouping, invalid addresses (no RPC call), RPC failure, escaping. Observed 2026-12-06 in an Android browser on a Vercel preview deployment, against the real Onyx realm: the profile of the contributor of submission #1 showed 1 accepted, 0 pending, 0 rejected, with its community and record. The same profile and counts were also observed on the production site (prooftrail-web.vercel.app) in the same browser. Later, on the production site, the same profile showed 2 accepted, 0 pending, 1 rejected after more records were decided on-chain (seen 2026-12-06). Not observed: the invalid-address page in a browser, dark mode on the profile page, other devices |
+| Navigation, confirmations, colours | 16 mock tests pass (`node scripts/test-ui.js`); text contrast of the colour tokens checked in both themes by `node scripts/check-contrast.js`. Observed 2026-12-06 on the same preview deployment: the tab bar (Home, Tasks, Review, History, More), the More menu, the new Home layout, and the Close task confirmation dialog appearing before anything is sent. The tab bar was also seen on the production site, and the Reject dialog on production is in the next row. Not observed: pressing Confirm in the browser, the Close task dialog on production, other devices |
+| Review page, Reject dialog, dark mode (production) | Observed 2026-12-06 in an Android browser on the production site, against real Onyx records in community #8: Reject with an empty reason showed the red message; Reject with a reason showed the confirmation dialog; submission #3 was still pending on-chain afterwards (checked with gnokey, before it was later rejected through gnokey); the hash check on Review matched the original evidence text; Review was readable in dark mode; the proof pages showed #2 accepted and #3 rejected, each with its reason and the note on reviewer authorization derived from the audit log. Not observed: pressing Confirm in the browser (the wallet path), the Reject dialog in dark mode, other devices |
 | End-to-end flow on Onyx | Done with `gnokey` and two keys: create community, create task, submit, accept. The History page showed the accepted record |
 | Reads come from the deployed realm | The app checks the node reports `onyx-1`, shows the block height, then queries the realm. `scripts/verify-live.sh` reads the same data straight from the chain |
 | Adena on an Android browser | See below |
@@ -94,7 +105,7 @@ node scripts/test-proxy.js     # 14 proxy tests
 node scripts/test-tx-flow.js   # 8 transaction-state tests (mocked)
 node scripts/test-verify.js    # 24 verification-page tests (mocked)
 node scripts/test-profile.js   # 18 profile-page tests (mocked)
-node scripts/test-ui.js        # 15 navigation and confirmation tests (mocked)
+node scripts/test-ui.js        # 16 navigation and confirmation tests (mocked)
 node scripts/check-contrast.js # colour contrast of the tokens in web/style.css
 sh scripts/verify-live.sh      # read the deployed realm from Onyx
 sh scripts/verify-tx-poll.sh   # check the real tx RPC response shape

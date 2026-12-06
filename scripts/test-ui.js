@@ -71,6 +71,10 @@ const tabsOf = (h) => [...h.matchAll(/<a href="([^"]+)" class="tab ([^"]*)"/g)].
   await t("Reject without a reason: error shown, no dialog, wallet never called", data(), "", async (c, e, k, ok) => {
     fill(c, { i5: "5", r5: "" }); reject(c, 5); ok(has(e["#o5"].innerHTML, "at least 3 characters"), "error"); ok(c.document.getElementById("sheet").hidden !== false || c.document.getElementById("sheet").innerHTML === "", "no dialog"); ok(k.adena.length === 0, "wallet untouched");
   });
+  await t("a stale 'reason required' message is cleared once the reason is filled", data(), "", async (c, e, k, ok) => {
+    fill(c, { i5: "5", r5: "" }); reject(c, 5); ok(has(e["#o5"].innerHTML, "at least 3 characters"), "error shown first");
+    fill(c, { r5: "because" }); reject(c, 5); ok(e["#o5"].innerHTML === "", "error must be cleared, got: " + e["#o5"].innerHTML); c.sheetNo();
+  });
   await t("Reject with a reason: dialog first; Cancel sends nothing", data(), "", async (c, e, k, ok) => {
     fill(c, { i5: "5", r5: "not a PR" }); reject(c, 5); const sh = c.document.getElementById("sheet");
     ok(sh.hidden === false && has(sh.innerHTML, "Reject submission #5") && has(sh.innerHTML, "cannot be undone") && has(sh.innerHTML, 'role="dialog"'), "dialog content"); ok(k.adena.length === 0, "nothing sent before confirming");
