@@ -25,14 +25,16 @@ One contribution model, used three ways. These are ways to use the current model
 - Append-only audit log.
 - Public reads through the realm's `Render("api/...")` JSON.
 - Public verification page for one submission (`#/verify/<id>`): record details, reviewer decision, audit history, a local evidence-hash check, and instructions to verify independently. The realm has no single-record endpoint, so the page reads the full lists and selects the record in the browser. Tested against mocks, and read from the real Onyx realm in Node (see the verification table); also observed in an Android browser, on a preview deployment and on the production site (see the verification table).
-- Web app with eleven views (Home, Dashboard, Tasks, Task, Submit, Review, Builder, History, Community, About, Verify), an on-device evidence hash check, transaction-state display, Adena connection, and a `gnokey` command under every action.
+- Web app with eleven views (Home, Dashboard, Tasks, Task, Submit, Review, Profile, History, Community, About, Verify), an on-device evidence hash check, transaction-state display, Adena connection, and a `gnokey` command under every action.
+- Contributor profile page (`#/u/<address>`; the older `#/builder/<address>` still works): per-community records, counts of accepted, pending and rejected records (not a score), and a timeline. The address is validated before any query. Tested against mocks; not yet observed in a browser.
+- New layout and colours: a tab bar on phones, a top bar on wide screens, light and dark colour tokens checked for text contrast, new layouts for Home, Task and Verify. Reject and Close task ask for confirmation first (a page-level guard; the wallet and realm are unchanged). Tested against mocks; not yet observed in a browser.
 - A read-only RPC proxy (`web/api/rpc.js`).
 
 ### In progress
 - Repository and documentation quality (this phase).
 
 ### Roadmap ideas (not built; no commitments)
-- Redesigned interface; contributor profile pages.
+- Redesign of the remaining screens (Home, Task and Verify have the new layout; the others only use the new colours and type).
 - Categories, assignees, pagination (these would need a new realm version; compatibility with existing records is unverified); optional multi-reviewer approval.
 - Payments and escrow are not planned.
 
@@ -52,6 +54,8 @@ A single Gno realm holds the state and enforces the rules. A static web app read
 | RPC proxy tests | 14 pass (`node scripts/test-proxy.js`), stubbed upstream; output in [docs/JS_TEST_RESULTS.md](docs/JS_TEST_RESULTS.md) |
 | Transaction-state tests | 8 pass (`node scripts/test-tx-flow.js`) against a mocked wallet and mocked RPC; output in [docs/JS_TEST_RESULTS.md](docs/JS_TEST_RESULTS.md). The real `tx` RPC response for a successful transaction and for an unknown hash was checked against Onyx on 2026-12-04 (`scripts/verify-tx-poll.sh`); the response for a transaction that failed on-chain has not been observed |
 | Public verification page | 24 mock tests pass (`node scripts/test-verify.js`): valid, missing, invalid ID, RPC failure, accepted, rejected, missing evidence, missing audit. Observed 2026-12-05 in Node (not a browser) against the real Onyx realm: record #1 was read correctly, #99 was reported as missing, an invalid ID was rejected, and the hash check matched the recorded hash for the original evidence text and did not match for a changed text. One earlier run could not reach the RPC for an unknown reason (curl to the same RPC succeeded); a repeat worked. Also observed 2026-12-05 in an Android browser on a Vercel preview deployment of this branch: the page read the realm with direct RPC, showed record #1 as found and accepted with its audit history, the hash check matched the original evidence text, Copy link worked, and a missing ID and an invalid ID showed the expected messages. A changed text also produced a no-match result in the browser, and the production site was confirmed to be unchanged (no verification page) before any merge. The verification page was also observed on the production site (prooftrail-web.vercel.app/#/verify/1) in the same browser: record #1 found and accepted, read with direct RPC. Not observed on production: the hash check and Copy link (seen only on the preview), other browsers or devices |
+| Contributor profile page | 18 mock tests pass (`node scripts/test-profile.js`): counts, grouping, invalid addresses (no RPC call), RPC failure, escaping. Not yet observed against real Onyx data or in a browser |
+| Navigation, confirmations, colours | 15 mock tests pass (`node scripts/test-ui.js`); text contrast of the colour tokens checked in both themes by `node scripts/check-contrast.js`. Not yet observed in a browser |
 | End-to-end flow on Onyx | Done with `gnokey` and two keys: create community, create task, submit, accept. The History page showed the accepted record |
 | Reads come from the deployed realm | The app checks the node reports `onyx-1`, shows the block height, then queries the realm. `scripts/verify-live.sh` reads the same data straight from the chain |
 | Adena on an Android browser | See below |
@@ -89,6 +93,9 @@ sh scripts/run-tests.sh        # Gno tests -> docs/TEST_RESULTS.md (needs gno)
 node scripts/test-proxy.js     # 14 proxy tests
 node scripts/test-tx-flow.js   # 8 transaction-state tests (mocked)
 node scripts/test-verify.js    # 24 verification-page tests (mocked)
+node scripts/test-profile.js   # 18 profile-page tests (mocked)
+node scripts/test-ui.js        # 15 navigation and confirmation tests (mocked)
+node scripts/check-contrast.js # colour contrast of the tokens in web/style.css
 sh scripts/verify-live.sh      # read the deployed realm from Onyx
 sh scripts/verify-tx-poll.sh   # check the real tx RPC response shape
 sh scripts/check-docs.sh       # documentation consistency, includes the link checker

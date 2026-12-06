@@ -115,16 +115,53 @@ const val = (id) => document.getElementById(id).value;
 window.act = (box, fn, ids) => tx(box, fn, ids.map(val));
 
 // ---------- views ----------
-const pages = [["#/", "Home"], ["#/dashboard", "Dashboard"], ["#/tasks", "Tasks"], ["#/review", "Review"], ["#/history", "History"], ["#/community", "Community"], ["#/about", "About"]];
+// ---------- navigation: top bar on wide screens, tab bar on phones ----------
+const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${d}</svg>`;
+const ICONS = {
+  home: '<path d="M3 11l9-8 9 8M5 10v10h14V10"/>',
+  tasks: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+  review: '<path d="M5 12l4 4 10-10"/>',
+  history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  more: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+};
+const TAB_LINKS = [["#/", "Home", "home"], ["#/tasks", "Tasks", "tasks"], ["#/review", "Review", "review"], ["#/history", "History", "history"]];
+const ALIASES = { "#/tasks": ["#/task/", "#/submit/"], "#/history": ["#/verify/"] };
 function nav() {
   const h = location.hash || "#/";
-  $("#nav").innerHTML = "<b>ProofTrail</b>" + pages.map(([p, n]) => `<a href="${p}" class="${h === p ? "on" : ""}">${n}</a>`).join("") + `<a href="#/builder/${esc(wallet.address)}" ${wallet.address ? "" : "hidden"}>Me</a>`;
+  const isOn = (p) => (p === "#/" ? h === "#/" || h === "" : h === p || h.startsWith(p + "/") || (ALIASES[p] || []).some((a) => h.startsWith(a)));
+  const more = [["#/dashboard", "Dashboard"], ["#/community", "Community"]];
+  if (wallet.address) more.push(["#/u/" + wallet.address, "My profile"]);
+  more.push(["#/about", "About"]);
+  const cur = (p) => (isOn(p) ? ' aria-current="page"' : "");
+  const link = (p, n, cls) => `<a href="${esc(p)}" class="${cls} ${isOn(p) ? "on" : ""}"${cur(p)}>${esc(n)}</a>`;
+  $("#nav").innerHTML = `<a class="brand" href="#/">ProofTrail</a><span class="links">${TAB_LINKS.concat(more).map(([p, n]) => link(p, n, "lnk")).join("")}</span>`;
+  $("#tabs").innerHTML = TAB_LINKS.map(([p, n, i]) => `<a href="${p}" class="tab ${isOn(p) ? "on" : ""}"${cur(p)}>${icon(ICONS[i])}<span>${n}</span></a>`).join("") + `<button class="tab" id="moreBtn" aria-expanded="false" aria-controls="more" onclick="toggleMore()">${icon(ICONS.more)}<span>More</span></button><div class="more" id="more" hidden>${more.map(([p, n]) => link(p, n, "mlink")).join("")}</div>`;
 }
+window.toggleMore = () => {
+  const m = document.getElementById("more"), b = document.getElementById("moreBtn");
+  m.hidden = !m.hidden; if (b.setAttribute) b.setAttribute("aria-expanded", String(!m.hidden));
+};
+
+// ---------- confirmation before irreversible actions (Reject, Close task) ----------
+let pendingAct = null;
+window.confirmAct = (box, fn, ids, msg, check) => {
+  const err = check && check();
+  if (err) { $(box).innerHTML = `<div class="msg err">${esc(err)}</div>`; return; }
+  pendingAct = { box, fn, ids };
+  const sh = document.getElementById("sheet");
+  sh.innerHTML = `<div class="panel" role="dialog" aria-modal="true" aria-labelledby="sheetMsg"><p id="sheetMsg">${esc(msg.replace("{0}", ids.length ? val(ids[0]).trim() : ""))}</p><div class="row"><button id="sheetyes" class="bad" onclick="sheetYes()">Confirm</button><button class="alt" onclick="sheetNo()">Cancel</button></div></div>`;
+  sh.hidden = false;
+  const b = document.getElementById("sheetyes"); if (b && b.focus) b.focus();
+};
+window.sheetNo = () => { pendingAct = null; const sh = document.getElementById("sheet"); sh.hidden = true; sh.innerHTML = ""; };
+window.sheetYes = () => { const p = pendingAct; window.sheetNo(); if (p) window.act(p.box, p.fn, p.ids); };
+if (document.addEventListener) document.addEventListener("keydown", (e) => { if (e.key === "Escape") window.sheetNo(); });
+
 const banner = () => `<div class="net"><span>${esc(C.CHAIN_ID)}${chain.height ? " · block " + esc(chain.height) : ""} · ${DEPLOYED ? "live on-chain data" : "<b>not deployed — no data</b>"}</span>${wallet.address ? `<span class="mono">${esc(short(wallet.address))}</span> <button class="alt" onclick="disconnect()">Disconnect</button>` : `<button class="alt" onclick="connect().then(route).catch(e=>alert(e.message))">Connect wallet</button>`}</div>`;
 window.connect = connect;
 window.disconnect = () => { wallet.address = ""; route(); };
 const empty = (t, l, h) => `<div class="empty">${esc(t)}${l ? `<p><a class="btn" href="${h}">${esc(l)}</a></p>` : ""}</div>`;
-const sub = (s) => `<div class="card"><div class="row sp"><a href="#/verify/${s.id}"><b>Submission #${s.id}</b></a>${tag(s.status)}</div><div class="mut">Task <a href="#/task/${s.taskId}">#${s.taskId}</a> · by <a href="#/builder/${esc(s.contributor)}" class="mono">${esc(short(s.contributor))}</a> · ${when(s.submittedAt)}</div><p>${link(s.evidenceUrl)}</p><div class="mono">SHA-256 ${esc(s.evidenceHash)}</div>${s.notes ? `<p>${esc(s.notes)}</p>` : ""}${s.status !== "pending" ? `<div class="trail mut">Reviewed by <span class="mono">${esc(short(s.reviewer))}</span> on ${when(s.reviewedAt)}${s.reviewReason ? ": " + esc(s.reviewReason) : ""}</div>` : ""}<details><summary class="mut">Verify evidence on this device</summary><p class="mut">Paste the exact evidence or choose the file. A match shows these bytes equal what was hashed at submission. It does not prove who made them, that the link shows them, or that the work is good.</p><textarea id="vt${s.id}"></textarea><input id="vf${s.id}" type="file"><p><button class="alt" onclick="verifyEv(${s.id},'${esc(s.evidenceHash)}')">Check hash</button></p><div id="vo${s.id}"></div></details></div>`;
+const sub = (s) => `<div class="card"><div class="row sp"><a href="#/verify/${s.id}"><b>Submission #${s.id}</b></a>${tag(s.status)}</div><div class="mut">Task <a href="#/task/${s.taskId}">#${s.taskId}</a> · by <a href="#/u/${esc(s.contributor)}" class="mono">${esc(short(s.contributor))}</a> · ${when(s.submittedAt)}</div><p>${link(s.evidenceUrl)}</p><div class="mono">SHA-256 ${esc(s.evidenceHash)}</div>${s.notes ? `<p>${esc(s.notes)}</p>` : ""}${s.status !== "pending" ? `<div class="trail mut">Reviewed by <span class="mono">${esc(short(s.reviewer))}</span> on ${when(s.reviewedAt)}${s.reviewReason ? ": " + esc(s.reviewReason) : ""}</div>` : ""}<details><summary class="mut">Verify evidence on this device</summary><p class="mut">Paste the exact evidence or choose the file. A match shows these bytes equal what was hashed at submission. It does not prove who made them, that the link shows them, or that the work is good.</p><textarea id="vt${s.id}"></textarea><input id="vf${s.id}" type="file"><p><button class="alt" onclick="verifyEv(${s.id},'${esc(s.evidenceHash)}')">Check hash</button></p><div id="vo${s.id}"></div></details></div>`;
 const taskCard = (t) => `<a class="card" style="display:block;text-decoration:none;color:inherit" href="#/task/${t.id}"><div class="row sp"><b>${esc(t.title)}</b>${tag(t.status)}</div><div class="mut">Community #${t.communityId} · ${when(t.createdAt)}</div></a>`;
 
 // ---------- public verification page: #/verify/<submission-id> ----------
@@ -204,7 +241,7 @@ ${claim("Independent verification", '<span class="tag na">your own check</span>'
 </div>
 <h3>Record</h3>
 <div class="card">
-<div class="k">Contributor</div><p><a class="mono" href="#/builder/${esc(s.contributor)}">${esc(s.contributor)}</a></p><p class="mut">A wallet address is not proof of real-world identity.</p>
+<div class="k">Contributor</div><p><a class="mono" href="#/u/${esc(s.contributor)}">${esc(s.contributor)}</a></p><p class="mut">A wallet address is not proof of real-world identity.</p>
 <div class="k">Community</div><p>${comm ? esc(comm.name) + " (#" + esc(comm.id) + ")" : "Community #" + esc(s.communityId) + " (not found in the community list)"}</p>
 <div class="k">Task</div><p>${task ? `<a href="#/task/${esc(task.id)}">${esc(task.title)}</a>` : "Task #" + esc(s.taskId) + " (not found in the task list)"}</p>
 <div class="k">Submitted</div><p>${when(s.submittedAt)}</p>
@@ -232,12 +269,45 @@ window.copyProofLink = async (id) => {
   try { await navigator.clipboard.writeText(url); o.textContent = "Link copied"; } catch (_) { o.textContent = url; }
 };
 
+// ---------- contributor profile: #/u/<address> (#/builder/<address> still works) ----------
+const ADDR = /^g1[0-9a-z]{38}$/;
+async function profilePage(raw) {
+  const addr = String(raw == null ? "" : raw).trim() || wallet.address;
+  if (!addr) return `<h2>Contributor profile</h2><div class="empty">Connect a wallet, or open <span class="mono">#/u/&lt;address&gt;</span>.</div>`;
+  if (!ADDR.test(addr)) return `<h2>Invalid address</h2><div class="msg err">“${esc(addr)}” is not a valid Gno address. It should start with g1 and have 40 characters.</div>`;
+  let subs, tasks, comms;
+  try {
+    [subs, tasks, comms] = await Promise.all([q("submissions/contributor/" + addr), q("tasks"), q("communities")]);
+    for (const a of [subs, tasks, comms]) if (!Array.isArray(a)) throw new Error("Unexpected response from the realm");
+  } catch (e) {
+    return `<h2>Contributor profile</h2><div class="mono">${esc(addr)}</div><div class="msg err">Could not read the chain: ${esc(e.message)}. This does not mean the address has no contributions.</div><p><button class="alt" onclick="route()">Try again</button></p>`;
+  }
+  const head = `<h2>Contributor profile</h2><div class="mono">${esc(addr)}</div>${wallet.address === addr ? '<p class="mut">You are connected with this address.</p>' : ""}<p class="mut">A wallet address is not proof of real-world identity. Everything on this page is public on-chain data.</p>`;
+  if (!subs.length) return head + `<div class="empty">No contributions from this address in this realm.</div>`;
+  const cnt = (st) => subs.filter((s) => s.status === st).length;
+  const cname = (id) => (comms.find((c) => c.id === id) || {}).name || "Community #" + id;
+  const tname = (id) => (tasks.find((t) => t.id === id) || {}).title || "Task #" + id;
+  const groups = new Map();
+  for (const s of subs) { if (!groups.has(s.communityId)) groups.set(s.communityId, []); groups.get(s.communityId).push(s); }
+  const latest = (list) => Math.max(...list.map((s) => s.submittedAt));
+  const order = [...groups.entries()].sort((a, b) => latest(b[1]) - latest(a[1]));
+  const row = (s) => `<div class="card"><div class="row sp"><a href="#/verify/${s.id}"><b>Submission #${s.id}</b></a>${tag(s.status)}</div><div class="mut"><a href="#/task/${s.taskId}">${esc(tname(s.taskId))}</a> · ${when(s.submittedAt)}</div></div>`;
+  const events = [];
+  for (const s of subs) { events.push({ t: s.submittedAt, text: `Submitted #${s.id}` }); if (s.status !== "pending" && s.reviewedAt) events.push({ t: s.reviewedAt, text: `#${s.id} ${esc(s.status)}` }); }
+  events.sort((a, b) => b.t - a.t);
+  return head + `<div class="stats"><div class="stat"><b>${cnt("accepted")}</b><span>accepted</span></div><div class="stat"><b>${cnt("pending")}</b><span>pending</span></div><div class="stat"><b>${cnt("rejected")}</b><span>rejected</span></div></div>
+<p class="mut">These are counts of records, not a rating. “Accepted” means a reviewer of that community accepted the submission; it does not independently verify the work.${cnt("rejected") ? " Rejected records are also public on-chain and are listed so the history is complete." : ""}</p>
+${order.map(([id, list]) => `<h3>${esc(cname(id))}</h3>${list.sort((a, b) => b.submittedAt - a.submittedAt).map(row).join("")}`).join("")}
+<h3>Timeline</h3>${events.slice(0, 15).map((e) => `<div class="trail mut">${when(e.t)} · ${e.text}</div>`).join("")}`;
+}
+window.profilePage = profilePage;
+
 const V = {
   async "/verify"(id) { return verifyPage(id); },
   async "/"() {
     const [st, acc] = await Promise.all([q("stats"), q("submissions/accepted")]);
-    return `<h1>Verifiable contributions. Transparent history.</h1><p>Communities post tasks. Builders submit evidence. Reviewers accept or reject with a reason. Every step is a public on-chain record.</p><p class="row"><a class="btn" href="#/tasks">Find a task</a><a class="btn alt" href="#/community">Start a community</a></p>
-    <div class="card row sp"><span><b>${st.communities}</b> communities</span><span><b>${st.tasks}</b> tasks</span><span><b>${st.submissions}</b> submissions</span></div><h2>Latest accepted</h2>${acc.length ? acc.slice(-3).reverse().map(sub).join("") : empty("No accepted contributions yet.")}`;
+    return `<section class="hero"><h1>Verifiable contributions. Transparent history.</h1><p>Communities post tasks. Builders submit evidence. Reviewers accept or reject with a reason. Every step is a public on-chain record.</p><p class="row"><a class="btn" href="#/tasks">Find a task</a><a class="btn alt" href="#/community">Start a community</a></p></section>
+    <div class="stats"><div class="stat"><b>${st.communities}</b><span>communities</span></div><div class="stat"><b>${st.tasks}</b><span>tasks</span></div><div class="stat"><b>${st.submissions}</b><span>submissions</span></div></div><h2>Latest accepted</h2>${acc.length ? acc.slice(-3).reverse().map(sub).join("") : empty("No accepted contributions yet.")}`;
   },
   async "/dashboard"() {
     const st = await q("stats"), t = await q("tasks");
@@ -248,7 +318,7 @@ const V = {
   async "/task"(id) {
     const t = (await q("tasks")).find((x) => String(x.id) === id); if (!t) return empty("Task not found.");
     const s = await q("submissions/task/" + id);
-    return `<h2>${esc(t.title)}</h2>${tag(t.status)}<p>${esc(t.description)}</p><h3>Requirements</h3><p>${esc(t.requirements) || "<span class=mut>None listed.</span>"}</p>${t.status === "open" ? `<a class="btn" href="#/submit/${t.id}">Submit contribution</a>` : ""}<h3>Public record</h3>${s.length ? s.map(sub).join("") : empty("No submissions yet.")}`;
+    return `<div class="row sp"><h2>${esc(t.title)}</h2>${tag(t.status)}</div><div class="card"><div class="k">Description</div><p>${esc(t.description) || "<span class=mut>No description.</span>"}</p><div class="k">Requirements</div><p>${esc(t.requirements) || "<span class=mut>None listed.</span>"}</p></div>${t.status === "open" ? `<a class="btn" href="#/submit/${t.id}">Submit contribution</a>` : ""}<h3>Public record</h3>${s.length ? s.map(sub).join("") : empty("No submissions yet.")}`;
   },
   async "/submit"(id) {
     return `<h2>Submit contribution to task #${esc(id)}</h2><p class="mut">The hash lets anyone who holds this exact evidence check it matches what you submitted. It does not prove the link shows it, who made it, or that the work is good. Reviewers decide that.</p>
@@ -260,13 +330,10 @@ const V = {
   },
   async "/review"() {
     const all = await q("submissions"); const p = all.filter((s) => s.status === "pending");
-    return `<h2>Review submissions</h2><p class="mut">Only reviewers added by the community admin can accept or reject. The chain rejects everyone else.</p>${p.length ? p.map((s) => sub(s) + `<div class="card"><label for="r${s.id}">Reason</label><input id="r${s.id}" placeholder="Required when rejecting"><input id="i${s.id}" type="hidden" value="${s.id}"><p class="row"><button onclick="act('#o${s.id}','AcceptSubmission',['i${s.id}','r${s.id}'])">Accept</button><button class="bad" onclick="act('#o${s.id}','RejectSubmission',['i${s.id}','r${s.id}'])">Reject</button></p><div id="o${s.id}"></div></div>`).join("") : empty("Nothing waiting for review.")}`;
+    return `<h2>Review submissions</h2><p class="mut">Only reviewers added by the community admin can accept or reject. The chain rejects everyone else.</p>${p.length ? p.map((s) => sub(s) + `<div class="card"><label for="r${s.id}">Reason</label><input id="r${s.id}" placeholder="Required when rejecting"><input id="i${s.id}" type="hidden" value="${s.id}"><p class="row"><button onclick="act('#o${s.id}','AcceptSubmission',['i${s.id}','r${s.id}'])">Accept</button><button class="bad" onclick="confirmAct('#o${s.id}','RejectSubmission',['i${s.id}','r${s.id}'],'Reject submission #{0}? This is recorded on-chain and cannot be undone.',()=>val('r${s.id}').trim().length>=3?'':'A reason of at least 3 characters is required to reject.')">Reject</button></p><div id="o${s.id}"></div></div>`).join("") : empty("Nothing waiting for review.")}`;
   },
-  async "/builder"(a) {
-    if (!a) return empty("Connect a wallet or open a builder address.");
-    const s = await q("submissions/contributor/" + a); const ok = s.filter((x) => x.status === "accepted");
-    return `<h2>Builder</h2><div class="mono">${esc(a)}</div><div class="card row sp"><span><b>${ok.length}</b> accepted</span><span><b>${s.filter((x) => x.status === "pending").length}</b> pending</span><span><b>${s.filter((x) => x.status === "rejected").length}</b> rejected</span></div>${s.length ? s.slice().reverse().map(sub).join("") : empty("No contributions from this address.")}`;
-  },
+  async "/builder"(a) { return profilePage(a); },
+  async "/u"(a) { return profilePage(a); },
   async "/history"() {
     const [a, log] = await Promise.all([q("submissions/accepted"), q("audit")]);
     return `<h2>Public contribution history</h2><h3>Accepted records</h3>${a.length ? a.slice().reverse().map(sub).join("") : empty("No accepted records yet.")}<h3>Audit log (append-only)</h3>${log.length ? log.slice().reverse().map((e) => `<div class="trail mut">#${e.seq} ${esc(e.kind)} · <span class="mono">${esc(short(e.actor))}</span> · ${when(e.at)}</div>`).join("") : empty("No events yet.")}`;
@@ -277,7 +344,7 @@ const V = {
     <h3>Create community</h3><label for="cn">Name</label><input id="cn"><label for="cd">Description</label><textarea id="cd"></textarea><p><button onclick="act('#o1','CreateCommunity',['cn','cd'])">Create</button></p><div id="o1"></div>
     <h3>Add task (admin)</h3><label for="ci">Community ID</label><input id="ci" inputmode="numeric"><label for="tt">Title</label><input id="tt"><label for="td">Description</label><textarea id="td"></textarea><label for="tr">Requirements</label><textarea id="tr"></textarea><p><button onclick="act('#o2','CreateTask',['ci','tt','td','tr'])">Create task</button></p><div id="o2"></div>
     <h3>Add reviewer (admin)</h3><label for="rc">Community ID</label><input id="rc" inputmode="numeric"><label for="ra">Reviewer address (g1…)</label><input id="ra" class="mono"><p><button onclick="act('#o3','AddReviewer',['rc','ra'])">Add reviewer</button></p><div id="o3"></div>
-    <h3>Close task (admin)</h3><label for="xt">Task ID</label><input id="xt" inputmode="numeric"><p><button class="alt" onclick="act('#o4','CloseTask',['xt'])">Close task</button></p><div id="o4"></div>`;
+    <h3>Close task (admin)</h3><label for="xt">Task ID</label><input id="xt" inputmode="numeric"><p><button class="alt" onclick="confirmAct('#o4','CloseTask',['xt'],'Close task #{0}? Contributors will no longer be able to submit to it.',()=>/^[1-9][0-9]*$/.test(val('xt').trim())?'':'Enter a valid task ID.')">Close task</button></p><div id="o4"></div>`;
   },
   async "/about"() {
     return `<h2>About ProofTrail</h2><p>ProofTrail keeps contribution records on Gno.land so anyone can check who submitted what, who reviewed it, and the outcome.</p><h3>What is enforced on-chain</h3><p>Only the community admin creates tasks. Only listed reviewers decide. A decision can't be made twice or edited. Rejected work stays on record. Reviewers can't review themselves.</p><h3>What it does not prove</h3><p>A hash lets anyone holding the exact evidence check it matches what was submitted (integrity only). It does not prove authenticity, authorship, or that the work is good or true. Reviewers' judgement does.</p><h3>Evidence limits</h3><p>The chain stores the hash the contributor supplied. It cannot fetch or inspect the link, so it does not prove the evidence is authentic or who made it. Anyone holding the evidence can check it with “Verify evidence”.</p><h3>Where this data comes from</h3><p class="mono">Network: ${esc(chain.network)} (expected ${esc(C.CHAIN_ID)})<br>Latest block: ${esc(chain.height)}<br>Read via: ${esc(chain.via)}<br>Realm: ${esc(C.REALM)}</p><h3>Wallet</h3><p>Signing uses the Adena extension API. On the developer's Android phone it worked, but Adena reported “rejected by the user” even when the chain had recorded the action, so this page checks the chain before it says anything. Other browsers and wallets are untested. Each action also shows a gnokey command.</p>${DEPLOYED ? `<a href="${esc(C.EXPLORER + C.REALM.replace("gno.land", ""))}" target="_blank" rel="noopener">View realm source on Gno.land</a>` : ""}`;
@@ -303,7 +370,7 @@ async function route() {
   nav();
   const [, r, arg] = (location.hash || "#/").split("/");
   const key = "/" + (r || ""), app = $("#app");
-  app.innerHTML = banner() + `<p class="empty">Loading from chain…</p>`;
+  app.innerHTML = banner() + `<div class="skel" role="status" aria-label="Loading from chain"><i></i><i></i><i></i></div>`;
   try {
     await checkChain();
     const f = V[key]; if (!f) throw new Error("Page not found");
