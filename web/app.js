@@ -310,6 +310,55 @@ ${order.map(([id, list]) => `<h3>${esc(cname(id))}</h3>${list.sort((a, b) => b.s
 }
 window.profilePage = profilePage;
 
+// ---------- Submit form helpers: warnings only; nothing here changes what the realm accepts ----------
+const URL_MAX = 2000;
+function urlProblem(u) {
+  if (!u) return "";
+  if (/\s/.test(u)) return "The link must not contain spaces.";
+  if (u.length > URL_MAX) return "The link is longer than " + URL_MAX + " characters.";
+  let x; try { x = new URL(u); } catch (_) { return "This is not a valid link."; }
+  if (x.protocol !== "https:") return "Only https links are accepted.";
+  if (x.username || x.password) return "Remove the username or password from the link.";
+  return "";
+}
+function normUrl(u) {
+  try { const x = new URL(u); return x.protocol + "//" + x.host.toLowerCase() + x.pathname.replace(/\/+$/, "") + x.search; } catch (_) { return ""; }
+}
+function dupWarn(subs, u, h) {
+  const nu = u && !urlProblem(u) ? normUrl(u) : "";
+  if (!nu && !h) return "";
+  if (!Array.isArray(subs)) return '<p class="mut">Duplicate check unavailable: existing records could not be read.</p>';
+  const hits = subs.filter((s) => (h && s.evidenceHash === h) || (nu && normUrl(s.evidenceUrl) === nu));
+  if (!hits.length) return `<p class="mut">No identical link or hash among the ${subs.length} records read when this page opened.</p>`;
+  const why = (s) => [h && s.evidenceHash === h ? "same hash" : "", nu && normUrl(s.evidenceUrl) === nu ? "same link" : ""].filter(Boolean).join(" and ");
+  return `<div class="msg wait"><b>Possible duplicate.</b> This evidence matches existing records: ${hits.slice(0, 5).map((s) => `<a href="#/verify/${esc(s.id)}">#${esc(s.id)}</a> (task #${esc(s.taskId)}, ${esc(why(s))})`).join("; ")}${hits.length > 5 ? " and " + (hits.length - 5) + " more" : ""}. This is a warning, not a finding: one piece of work can legitimately cover several tasks. You can still submit, and reviewers can see both records.</div>`;
+}
+let knownSubs = null, hashSeq = 0;
+window.evChange = async () => {
+  const seq = ++hashSeq, pv = $("#pv");
+  if (!pv) return;
+  const u = val("u").trim(), f = $("#f").files[0], text = val("tx"), uerr = urlProblem(u);
+  let h = "", bytes = 0;
+  try {
+    const buf = f ? await f.arrayBuffer() : new TextEncoder().encode(text);
+    bytes = buf.byteLength; if (bytes) h = await sha256hex(buf);
+  } catch (_) { h = ""; }
+  if (seq !== hashSeq) return;
+  $("#h").value = h;
+  if (!u && !bytes) { pv.innerHTML = ""; return; }
+  pv.innerHTML = `<div class="card"><div class="k">Before you submit</div>` +
+    (!u ? '<p class="mut">No link entered.</p>' : uerr ? `<div class="msg err">${esc(uerr)}</div>` : `<p>Link site: <b>${esc(evidenceHost(u))}</b></p>`) +
+    (bytes ? `<p>Evidence: ${bytes} bytes (${f ? esc(f.name) : "pasted text"})</p>` : '<p class="mut">No evidence added yet, so there is no hash.</p>') +
+    (h ? `<p class="mono">SHA-256 ${esc(h)}</p>` : "") + dupWarn(knownSubs, u, h) +
+    `<p class="mut">ProofTrail does not fetch or check the link. A matching hash proves only that these exact bytes match; it does not prove authorship, authenticity or quality.</p></div>`;
+};
+window.submitEv = () => {
+  const u = val("u").trim(), err = urlProblem(u);
+  if (err) { $("#o").innerHTML = `<div class="msg err">${esc(err)}</div>`; return; }
+  $("#u").value = u;
+  window.act("#o", "SubmitContribution", ["t", "u", "h", "n"]);
+};
+
 const V = {
   async "/verify"(id) { return verifyPage(id); },
   async "/"() {
@@ -329,12 +378,13 @@ const V = {
     return `<div class="row sp"><h2>${esc(t.title)}</h2>${tag(t.status)}</div><div class="card"><div class="k">Description</div><p>${esc(t.description) || "<span class=mut>No description.</span>"}</p><div class="k">Requirements</div><p>${esc(t.requirements) || "<span class=mut>None listed.</span>"}</p></div>${t.status === "open" ? `<a class="btn" href="#/submit/${t.id}">Submit contribution</a>` : ""}<h3>Public record</h3>${s.length ? s.map(sub).join("") : empty("No submissions yet.")}`;
   },
   async "/submit"(id) {
+    knownSubs = null; try { const all = await q("submissions"); if (Array.isArray(all)) knownSubs = all; } catch (_) { /* warning only */ }
     return `<h2>Submit contribution to task #${esc(id)}</h2><p class="mut">The hash lets anyone who holds this exact evidence check it matches what you submitted. It does not prove the link shows it, who made it, or that the work is good. Reviewers decide that.</p>
-    <label for="u">Evidence link (https only)</label><input id="u" inputmode="url" placeholder="https://github.com/…/pull/1">
-    <label for="tx">Evidence text or file (to hash on this device)</label><textarea id="tx" placeholder="Paste the exact evidence text"></textarea><input id="f" type="file">
+    <label for="u">Evidence link (https only)</label><input id="u" inputmode="url" autocomplete="off" maxlength="2000" oninput="evChange()" placeholder="https://github.com/owner/repo/pull/1">
+    <label for="tx">Evidence text or file (hashed automatically on this device)</label><textarea id="tx" oninput="evChange()" placeholder="Paste the exact evidence text"></textarea><input id="f" type="file" onchange="evChange()">
     <button class="alt" onclick="doHash()">Compute SHA-256</button>
     <label for="h">SHA-256 (hex)</label><input id="h" class="mono" readonly placeholder="Press Compute SHA-256"><label for="n">Notes (optional)</label><textarea id="n"></textarea>
-    <p><button onclick="act('#o','SubmitContribution',['t','u','h','n'])">Submit on-chain</button></p><input id="t" type="hidden" value="${esc(id)}"><div id="o"></div>`;
+    <div id="pv" aria-live="polite"></div><p><button onclick="submitEv()">Submit on-chain</button></p><input id="t" type="hidden" value="${esc(id)}"><div id="o"></div>`;
   },
   async "/review"() {
     const all = await q("submissions"); const p = all.filter((s) => s.status === "pending");
