@@ -19,7 +19,14 @@ async function rpc(body) {
       const j = await resp.json(); chain.via = via; return j;
     } finally { clearTimeout(t); }
   };
-  try { return await send(C.RPC, "direct RPC"); } catch (_) { return await send(C.PROXY, "proxy /api/rpc"); }
+  // read-only calls only: try direct RPC then the proxy, and repeat once after a short pause
+  let lastErr;
+  for (let i = 0; i < 2; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 700));
+    try { return await send(C.RPC, "direct RPC"); } catch (_) { /* fall back to proxy */ }
+    try { return await send(C.PROXY, "proxy /api/rpc"); } catch (e) { lastErr = e; }
+  }
+  throw lastErr;
 }
 async function checkChain() {
   const r = await rpc({ jsonrpc: "2.0", id: 1, method: "status", params: {} });
