@@ -1,0 +1,23 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: JavaScript tests (mocked wallet and RPC)
+        run: |
+          set -e
+          for t in test-proxy test-tx-flow test-verify test-profile test-ui test-verify-record check-contrast; do
+            echo "== $t"
+            node scripts/$t.js
+          done
+      - name: Documentation checks
+        run: sh scripts/check-docs.sh

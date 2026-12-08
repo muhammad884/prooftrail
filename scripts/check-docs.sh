@@ -2,7 +2,7 @@
 # Fails if docs disagree with docs/TEST_RESULTS.md, required files are missing, or wording overclaims.
 cd "$(dirname "$0")/.." || exit 1
 T=docs/TEST_RESULTS.md; BAD=0
-for f in LICENSE CONTRIBUTING.md SECURITY.md docs/SECURITY-MODEL.md docs/ARCHITECTURE.md; do
+for f in LICENSE CONTRIBUTING.md SECURITY.md docs/SECURITY-MODEL.md docs/ARCHITECTURE.md scripts/verify-record.js scripts/live-smoke.js .github/workflows/ci.yml; do
   [ -f "$f" ] && echo "OK   exists: $f" || { echo "MISSING $f"; BAD=1; }
 done
 [ -f docs/SECURITY.md ] && { echo "STALE docs/SECURITY.md should be docs/SECURITY-MODEL.md"; BAD=1; }
