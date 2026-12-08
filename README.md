@@ -136,6 +136,10 @@ cd realm && gnokey maketx addpkg -pkgpath "gno.land/r/<your-address>/prooftrail"
 ## Security considerations
 What the realm enforces and what it does not guarantee are in [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
+- Web delivery hardening (checked on the live site with `curl -I` on 2026-12-08): `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, a `Permissions-Policy` that disables camera, microphone and geolocation, and a `Content-Security-Policy` limited to `frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'`. No script-source CSP is set because the app uses inline event handlers; that is a known gap.
+- Chain reads (status, query, tx) try the direct RPC, then the proxy, and repeat that once after a short pause before an error is shown. The app never retries transactions; signing and broadcasting stay with the wallet. The retry logic passed the existing JS tests and a local simulation; it has not been exercised against a real RPC outage.
+- Private vulnerability reporting is enabled on this repository (see SECURITY.md).
+
 ## Known limitations
 - No pagination; reads scan all records.
 - No way to withdraw a pending submission; it blocks the same builder from resubmitting to that task until reviewed.
