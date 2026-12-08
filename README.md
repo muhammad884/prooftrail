@@ -80,6 +80,7 @@ Observed (owner's phone, 2026-12-04):
 - Connecting works: the Adena address was shown in the app.
 - Submitting from the web app worked in effect: the Adena popup showed "Transaction Submitted" and the chain recorded the actions (communities created with the Adena address as admin; audit event `community_created`).
 - In every attempt the owner reported (at least three), Adena's response to the page was a non-success message, "The transaction has been rejected by the user." The app checks the chain's audit log for a new event by the same address and displayed "It went through". Why Adena reports this is not known.
+- The app does not treat that wallet message as a failure by itself. It tells the user it is checking the chain, and says “It went through” only when a new audit event by the same address is found. If none appears within 20 seconds it says so and asks the user to check History before retrying.
 
 Not verified: Adena's success response (`TRANSACTION_SENT` with a hash) was never observed, so the Broadcast, then Confirmed path has only been tested against mocks; whether the gas values passed by the app or Adena's own defaults were used; other browsers, wallet versions, and iOS. The `gnokey` command shown under each action works regardless.
 

@@ -96,10 +96,10 @@ async function tx(box, fn, args) {
     const res = await window.adena.DoContract({ messages: [{ type: "/vm.m_call", value: { caller: wallet.address, send: "", pkg_path: C.REALM, func: fn, args: args.map(String) } }], gasFee: 10000, gasWanted: 10000000 });
     if (!res || res.status !== "success") {
       const why = (res && res.message) || "the wallet did not confirm";
-      show("wait", `Wallet said: ${esc(why)}. Checking whether the chain recorded it anyway…`);
+      show("wait", `Wallet reported: “${esc(why)}”. This message can appear even when the action was sent, so I am checking the chain. Please wait…`);
       const ev = await findMyEvent(before);
       if (ev) { show("ok", `The wallet said “${esc(why)}”, but the chain recorded your action (audit event #${ev.seq}, ${esc(ev.kind)}). It went through.`); setTimeout(route, 2500); return; }
-      throw new Error("Not recorded on-chain after 20 seconds. Wallet said: " + why);
+      throw new Error("Not recorded on-chain after 20 seconds. Wallet reported: " + why + ". It may still appear later: refresh and check History before trying again.");
     }
     const hash = res.data && res.data.hash;
     if (!hash) return show("wait", "Broadcast, but the wallet returned no hash, so it cannot be confirmed here. Refresh later to check.");
