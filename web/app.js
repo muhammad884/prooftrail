@@ -383,8 +383,8 @@ const V = {
     <label for="u">Evidence link (https only)</label><input id="u" inputmode="url" autocomplete="off" maxlength="2000" oninput="evChange()" placeholder="https://github.com/owner/repo/pull/1">
     <label for="tx">Evidence text or file (hashed automatically on this device)</label><textarea id="tx" oninput="evChange()" placeholder="Paste the exact evidence text"></textarea><input id="f" type="file" onchange="evChange()">
     <button class="alt" onclick="doHash()">Compute SHA-256</button>
-    <label for="h">SHA-256 (hex)</label><input id="h" class="mono" readonly placeholder="Press Compute SHA-256"><label for="n">Notes (optional)</label><textarea id="n"></textarea>
-    <div id="pv" aria-live="polite"></div><p><button onclick="submitEv()">Submit on-chain</button></p><input id="t" type="hidden" value="${esc(id)}"><div id="o"></div>`;
+    <label for="h">SHA-256 (hex)</label><input id="h" class="mono" readonly placeholder="Filled automatically when you add evidence"><div id="pv" aria-live="polite"></div><label for="n">Notes (optional)</label><textarea id="n"></textarea>
+    <p><button onclick="submitEv()">Submit on-chain</button></p><input id="t" type="hidden" value="${esc(id)}"><div id="o"></div>`;
   },
   async "/review"() {
     const all = await q("submissions"); const p = all.filter((s) => s.status === "pending");
