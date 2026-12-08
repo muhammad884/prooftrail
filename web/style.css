@@ -58,3 +58,5 @@ button:disabled{opacity:.6;cursor:not-allowed;filter:none}
 @media(prefers-reduced-motion:no-preference){.skel i{animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{50%{opacity:.45}}}
 @media(min-width:600px){main{padding-left:24px;padding-right:24px}}
 @media(min-width:900px){main{max-width:860px;padding-bottom:48px}.links{display:flex}.tabs{display:none}.hero h1{font-size:2.6rem}}
+.tabs .tab,.tabs .tab:hover{box-shadow:none;filter:none}
+@media(max-width:899px){.hero h1{font-size:1.8rem}}
