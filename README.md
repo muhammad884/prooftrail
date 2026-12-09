@@ -17,6 +17,16 @@ ProofTrail is an on-chain contribution verification platform that helps communit
 
 A match only shows that those exact bytes produce the recorded hash. It does not show who made them, that the link shows them, or that the work is good.
 
+## Screenshots
+
+Taken on an Android phone from the live app, https://prooftrail-web.vercel.app.
+
+| Home | Public proof page (record #2) |
+| --- | --- |
+| ![Home page](docs/screenshots/home.jpg) | ![Proof page for record 2](docs/screenshots/proof.jpg) |
+| **Submit form** (link check, preview, duplicate warning) | **Dark mode** |
+| ![Submit form](docs/screenshots/submit.jpg) | ![Dark mode](docs/screenshots/dark.jpg) |
+
 ## Why it exists
 Contribution records are scattered across GitHub, chat, and spreadsheets. ProofTrail keeps one public record of who submitted what, who reviewed it, the decision and its reason, and the evidence hash, with rules enforced by a Gno realm rather than by a web server.
 
