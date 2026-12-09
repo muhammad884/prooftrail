@@ -16,6 +16,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: stable
+          cache: false
       - name: Build gno at the commit recorded in docs/TEST_RESULTS.md
         run: |
           git clone https://github.com/gnolang/gno.git /tmp/gno
