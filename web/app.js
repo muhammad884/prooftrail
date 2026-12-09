@@ -359,6 +359,24 @@ window.submitEv = () => {
   window.act("#o", "SubmitContribution", ["t", "u", "h", "n"]);
 };
 
+// ---------- community page: #/community/<id> (real records only) ----------
+async function communityPage(id) {
+  const back = '<p><a class="btn alt" href="#/community">All communities</a></p>';
+  if (!VALID_ID.test(id)) return `<h2>Invalid community ID</h2><div class="msg err">“${esc(id)}” is not a valid community ID.</div>${back}`;
+  const c = (await q("communities")).find((x) => String(x.id) === id);
+  if (!c) return `<h2>Community not found</h2>${empty("No community has this ID.")}${back}`;
+  const tasks = (await q("tasks")).filter((t) => String(t.communityId) === id);
+  let subs = null;
+  try { const ids = new Set(tasks.map((t) => t.id)); subs = (await q("submissions")).filter((s) => ids.has(s.taskId)); } catch (_) { subs = null; }
+  const cnt = (st) => subs.filter((s) => s.status === st).length;
+  const addr = (a) => `<a class="mono" href="#/u/${esc(a)}">${esc(short(a))}</a>`;
+  return `<p><a href="#/community">← All communities</a></p><h2>#${c.id} ${esc(c.name)}</h2><p>${esc(c.description)}</p>` +
+    `<div class="card"><div class="k">Admin</div><p>${addr(c.admin)}</p><div class="k">Reviewers (${c.reviewers.length})</div><p>${c.reviewers.length ? c.reviewers.map((r) => addr(r)).join("<br>") : '<span class="mut">None yet.</span>'}</p><p class="mut">A wallet address is not proof of real-world identity.</p></div>` +
+    (subs ? `<div class="stats"><div class="stat"><b>${tasks.length}</b><span>tasks</span></div><div class="stat"><b>${cnt("accepted")}</b><span>accepted</span></div><div class="stat"><b>${cnt("pending")}</b><span>pending</span></div></div><p class="mut">Counts of records, not a rating. Rejected: ${cnt("rejected")}.</p>` : '<p class="mut">Submission counts are unavailable right now.</p>') +
+    `<h3>Tasks</h3>${tasks.length ? tasks.map(taskCard).join("") : empty("No tasks in this community yet.")}` +
+    `<h3>Recent records</h3>${subs && subs.length ? subs.slice().sort((x, y) => y.submittedAt - x.submittedAt).slice(0, 5).map(sub).join("") : empty(subs ? "No submissions yet." : "Records are unavailable right now.")}`;
+}
+
 const V = {
   async "/verify"(id) { return verifyPage(id); },
   async "/"() {
@@ -396,9 +414,10 @@ const V = {
     const [a, log] = await Promise.all([q("submissions/accepted"), q("audit")]);
     return `<h2>Public contribution history</h2><h3>Accepted records</h3>${a.length ? a.slice().reverse().map(sub).join("") : empty("No accepted records yet.")}<h3>Audit log (append-only)</h3>${log.length ? log.slice().reverse().map((e) => `<div class="trail mut">#${e.seq} ${esc(e.kind)} · <span class="mono">${esc(short(e.actor))}</span> · ${when(e.at)}</div>`).join("") : empty("No events yet.")}`;
   },
-  async "/community"() {
+  async "/community"(id) {
+    if (id) return communityPage(id);
     const cs = await q("communities");
-    return `<h2>Communities</h2>${cs.map((c) => `<div class="card"><b>#${c.id} ${esc(c.name)}</b><p>${esc(c.description)}</p><div class="mut">Admin <span class="mono">${esc(short(c.admin))}</span> · ${c.reviewers.length} reviewer(s)</div></div>`).join("") || empty("No communities yet.")}
+    return `<h2>Communities</h2>${cs.map((c) => `<a class="card lk" href="#/community/${c.id}"><b>#${c.id} ${esc(c.name)}</b><p>${esc(c.description)}</p><div class="mut">Admin <span class="mono">${esc(short(c.admin))}</span> · ${c.reviewers.length} reviewer(s) · View tasks and records →</div></a>`).join("") || empty("No communities yet.")}
     <h2>Manage</h2><p class="mut">Each form sends a transaction from your wallet. Only a community's admin can add tasks or reviewers and close tasks; the realm checks this on-chain.</p><div class="card"><h3>Create community</h3><label for="cn">Name</label><input id="cn"><label for="cd">Description</label><textarea id="cd"></textarea><p><button onclick="act('#o1','CreateCommunity',['cn','cd'])">Create</button></p><div id="o1"></div></div>
     <div class="card"><h3>Add task (admin)</h3><label for="ci">Community ID</label><input id="ci" inputmode="numeric"><label for="tt">Title</label><input id="tt"><label for="td">Description</label><textarea id="td"></textarea><label for="tr">Requirements</label><textarea id="tr"></textarea><p><button onclick="act('#o2','CreateTask',['ci','tt','td','tr'])">Create task</button></p><div id="o2"></div></div>
     <div class="card"><h3>Add reviewer (admin)</h3><label for="rc">Community ID</label><input id="rc" inputmode="numeric"><label for="ra">Reviewer address (g1…)</label><input id="ra" class="mono"><p><button onclick="act('#o3','AddReviewer',['rc','ra'])">Add reviewer</button></p><div id="o3"></div></div>
