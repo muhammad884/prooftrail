@@ -1,0 +1,29 @@
+name: Gno tests
+on:
+  push:
+    paths: ["realm/**", "scripts/run-tests.sh", ".github/workflows/gno.yml"]
+  pull_request:
+    paths: ["realm/**", "scripts/run-tests.sh", ".github/workflows/gno.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gno:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Build gno at the commit recorded in docs/TEST_RESULTS.md
+        run: |
+          git clone https://github.com/gnolang/gno.git /tmp/gno
+          cd /tmp/gno
+          git checkout 67e7dbf
+          make install.gno
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Run Gno tests
+        run: |
+          gno version
+          sh scripts/run-tests.sh
