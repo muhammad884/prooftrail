@@ -350,7 +350,7 @@ window.evChange = async () => {
     (!u ? '<p class="mut">No link entered.</p>' : uerr ? `<div class="msg err">${esc(uerr)}</div>` : `<p>Link site: <b>${esc(evidenceHost(u))}</b></p>`) +
     (bytes ? `<p>Evidence: ${bytes} bytes (${f ? esc(f.name) : "pasted text"})</p>` : '<p class="mut">No evidence added yet, so there is no hash.</p>') +
     (h ? `<p class="mono">SHA-256 ${esc(h)}</p>` : "") + dupWarn(knownSubs, u, h) +
-    `<p class="mut">ProofTrail does not fetch or check the link. A matching hash proves only that these exact bytes match; it does not prove authorship, authenticity or quality.</p></div>`;
+    `<p class="mut">ProofTrail does not fetch or check the link. A matching hash only shows that these exact bytes match what is recorded; it says nothing about authorship, authenticity or quality.</p></div>`;
 };
 window.submitEv = () => {
   const u = val("u").trim(), err = urlProblem(u);
