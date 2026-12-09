@@ -60,3 +60,5 @@ button:disabled{opacity:.6;cursor:not-allowed;filter:none}
 @media(min-width:900px){main{max-width:860px;padding-bottom:48px}.links{display:flex}.tabs{display:none}.hero h1{font-size:2.6rem}}
 .tabs .tab,.tabs .tab:hover{box-shadow:none;filter:none}
 @media(max-width:899px){.hero h1{font-size:1.8rem}}
+.card.lk{display:block;text-decoration:none;color:inherit}.card.lk:hover{border-color:var(--acc)}
+.card>h3:first-child{margin-top:0}
