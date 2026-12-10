@@ -32,16 +32,16 @@ let fail = 0; const t = (ok, name) => { console.log((ok ? "PASS " : "FAIL ") + n
   // 2. same kind, same signer, different detail -> not confirmation
   h = build({ audit: [{ seq: 11, kind: "community_created", actor: "g1me", subject: 20, detail: "Another community" }], adena: reject });
   await h.tx("#o", "CreateCommunity", ARGS);
-  t(/Not confirmed on-chain/.test(h.hist[h.hist.length - 1]) && !/Confirmed on Onyx/.test(h.hist.join("")), "unrelated event of the same kind is not confirmation");
+  t(/Not recorded on-chain/.test(h.hist[h.hist.length - 1]) && !/Confirmed on Onyx/.test(h.hist.join("")), "unrelated event of the same kind is not confirmation");
   // 3. matching event but from another signer, or before the click
   h = build({ audit: [{ seq: 11, kind: "community_created", actor: "g1other", subject: 20, detail: "My community" }, { seq: 9, kind: "community_created", actor: "g1me", subject: 19, detail: "My community" }], adena: reject });
   await h.tx("#o", "CreateCommunity", ARGS);
-  t(/Not confirmed on-chain/.test(h.hist[h.hist.length - 1]), "other signer or older event is not confirmation");
+  t(/Not recorded on-chain/.test(h.hist[h.hist.length - 1]), "other signer or older event is not confirmation");
   // 4. genuine rejection: nothing on chain -> honest message, no success
   h = build({ audit: [], adena: reject });
   await h.tx("#o", "CreateCommunity", ARGS);
   const last = h.hist[h.hist.length - 1];
-  t(/Not confirmed on-chain/.test(last) && /rejected by the user/.test(last) && /nothing was sent/.test(last) && h.routes.length === 0, "genuine rejection is reported, never as success");
+  t(/Not recorded on-chain/.test(last) && /rejected by the user/.test(last) && /nothing was sent/.test(last) && h.routes.length === 0, "genuine rejection is reported, never as success");
   // 5. audit log unreadable -> outcome unknown, not a failure claim and not a success
   h = build({ audit: [], auditFails: true, adena: reject });
   await h.tx("#o", "CreateCommunity", ARGS);

@@ -128,12 +128,12 @@ async function tx(box, fn, args) {
     show("wait", "Waiting for your approval in the wallet…");
     const res = await window.adena.DoContract({ messages: [{ type: "/vm.m_call", value: { caller: wallet.address, send: "", pkg_path: C.REALM, func: fn, args: args.map(String) } }], gasFee: 10000, gasWanted: 10000000 });
     if (!res || res.status !== "success") {
-      const why = (res && res.message) || "the wallet did not confirm";
+      const why = String((res && res.message) || "the wallet did not confirm").replace(/[.\s]+$/, "");
       show("wait", "Confirming your transaction on Onyx Testnet…");
       const { ev, checked } = await findMyEvent(before, fn, args);
-      if (ev) { show("ok", `Confirmed on Onyx Testnet: audit event #${esc(ev.seq)} (${esc(ev.kind)}).<br><span class="mut">The wallet extension reported “${esc(why)}”, but the chain is the source of truth.</span>`); setTimeout(route, 2500); return; }
+      if (ev) { show("ok", `Confirmed on Onyx Testnet: audit event #${esc(ev.seq)} (${esc(ev.kind)}). It went through.<br><span class="mut">The wallet extension reported “${esc(why)}”, but the chain is the source of truth.</span>`); setTimeout(route, 2500); return; }
       if (!checked) throw new Error("Outcome unknown: the chain could not be read, so this action could not be confirmed. The wallet reported: " + why + ". Check History before trying again.");
-      throw new Error("Not confirmed on-chain after 20 seconds. The wallet reported: " + why + ". If you cancelled it in the wallet, nothing was sent. If you approved it, it may still appear: refresh and check History before trying again.");
+      throw new Error("Not recorded on-chain after 20 seconds, so it is not confirmed. The wallet reported: " + why + ". If you cancelled it in the wallet, nothing was sent. If you approved it, it may still appear: refresh and check History before trying again.");
     }
     const hash = res.data && res.data.hash;
     if (!hash) return show("wait", "Broadcast, but the wallet returned no hash, so it cannot be confirmed here. Refresh later to check.");
