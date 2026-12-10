@@ -15,7 +15,7 @@ jobs:
       - name: JavaScript tests (mocked wallet and RPC)
         run: |
           set -e
-          for t in test-proxy test-tx-flow test-verify test-profile test-ui test-verify-record check-contrast; do
+          for t in test-proxy test-tx-flow test-verify test-profile test-ui test-verify-record test-tx-confirm check-contrast; do
             echo "== $t"
             node scripts/$t.js
           done

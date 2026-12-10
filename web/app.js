@@ -79,20 +79,46 @@ async function confirmTx(hash) {
   }
   return null;
 }
-async function findMyEvent(before) {
-  if (before === null) return null;
+// An action is confirmed on-chain only by an audit event of the expected kind, from this signer, after the click,
+// whose subject/detail match what was sent. An unrelated event of the same kind never counts.
+let txBusy = false;
+const EXPECT = {
+  CreateCommunity: (a) => ({ kind: "community_created", detail: a[0] }),
+  AddReviewer: (a) => ({ kind: "reviewer_added", subject: a[0], detail: a[1] }),
+  RemoveReviewer: (a) => ({ kind: "reviewer_removed", subject: a[0], detail: a[1] }),
+  CreateTask: (a) => ({ kind: "task_created", detail: a[1] }),
+  UpdateTask: (a) => ({ kind: "task_updated", subject: a[0] }),
+  CloseTask: (a) => ({ kind: "task_closed", subject: a[0] }),
+  SubmitContribution: (a) => ({ kind: "submitted", detail: a[2] }),
+  AcceptSubmission: (a) => ({ kind: "review_accepted", detail: a[1] }),
+  RejectSubmission: (a) => ({ kind: "review_rejected", detail: a[1] }),
+};
+function matchesCall(e, who, fn, args) {
+  const make = EXPECT[fn];
+  if (!make || !e || !who || e.actor !== who) return false;
+  const w = make(args.map(String));
+  const same = (x, y) => String(x == null ? "" : x).trim() === String(y == null ? "" : y).trim();
+  return e.kind === w.kind && (w.subject === undefined || same(e.subject, w.subject)) && (w.detail === undefined || same(e.detail, w.detail));
+}
+// Returns { ev, checked }: checked is false when the chain could not be read at all (outcome unknown).
+async function findMyEvent(before, fn, args) {
+  if (before === null) return { ev: null, checked: false };
+  let reads = 0;
   for (let i = 0; i < 5; i++) {
     await sleep(4000);
     try {
-      const ev = (await q("audit")).filter((e) => e.seq > before && e.actor === wallet.address);
-      if (ev.length) return ev[ev.length - 1];
+      const ev = (await q("audit")).filter((e) => e.seq > before && matchesCall(e, wallet.address, fn, args));
+      reads++;
+      if (ev.length) return { ev: ev[ev.length - 1], checked: true };
     } catch (_) { /* keep trying */ }
   }
-  return null;
+  return { ev: null, checked: reads > 0 };
 }
 async function tx(box, fn, args) {
   const out = $(box), show = (cls, html) => (out.innerHTML = `<div class="msg ${cls}">${html}</div>`);
   const fallback = `<p class="mut">Or run in a terminal with gnokey, then refresh this page after it prints OK!:</p><pre>${esc(cmd(fn, args))}</pre>`;
+  if (txBusy) return show("wait", "A transaction is already being confirmed. Please wait for it to finish.");
+  txBusy = true;
   try {
     if (!DEPLOYED) throw new Error("Realm not deployed yet.");
     if (fn === "SubmitContribution" && !/^[0-9a-f]{64}$/.test(args[2] || "")) throw new Error("Press “Compute SHA-256” first. The hash must come from your evidence.");
@@ -103,10 +129,11 @@ async function tx(box, fn, args) {
     const res = await window.adena.DoContract({ messages: [{ type: "/vm.m_call", value: { caller: wallet.address, send: "", pkg_path: C.REALM, func: fn, args: args.map(String) } }], gasFee: 10000, gasWanted: 10000000 });
     if (!res || res.status !== "success") {
       const why = (res && res.message) || "the wallet did not confirm";
-      show("wait", `Wallet reported: “${esc(why)}”. This message can appear even when the action was sent, so I am checking the chain. Please wait…`);
-      const ev = await findMyEvent(before);
-      if (ev) { show("ok", `The wallet said “${esc(why)}”, but the chain recorded your action (audit event #${ev.seq}, ${esc(ev.kind)}). It went through.`); setTimeout(route, 2500); return; }
-      throw new Error("Not recorded on-chain after 20 seconds. Wallet reported: " + why + ". It may still appear later: refresh and check History before trying again.");
+      show("wait", "Confirming your transaction on Onyx Testnet…");
+      const { ev, checked } = await findMyEvent(before, fn, args);
+      if (ev) { show("ok", `Confirmed on Onyx Testnet: audit event #${esc(ev.seq)} (${esc(ev.kind)}).<br><span class="mut">The wallet extension reported “${esc(why)}”, but the chain is the source of truth.</span>`); setTimeout(route, 2500); return; }
+      if (!checked) throw new Error("Outcome unknown: the chain could not be read, so this action could not be confirmed. The wallet reported: " + why + ". Check History before trying again.");
+      throw new Error("Not confirmed on-chain after 20 seconds. The wallet reported: " + why + ". If you cancelled it in the wallet, nothing was sent. If you approved it, it may still appear: refresh and check History before trying again.");
     }
     const hash = res.data && res.data.hash;
     if (!hash) return show("wait", "Broadcast, but the wallet returned no hash, so it cannot be confirmed here. Refresh later to check.");
@@ -115,7 +142,7 @@ async function tx(box, fn, args) {
     if (!c) show("wait", `Still unconfirmed after 45 seconds. Status unknown, not a success. Hash: <span class="mono">${esc(hash)}</span>. Refresh later.`);
     else if (!c.ok) show("err", `Failed on-chain (block ${esc(c.height)}): ${esc(c.msg)}. No state changed.`);
     else { show("ok", `Confirmed in block ${esc(c.height)}.`); setTimeout(route, 2500); }
-  } catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>` + fallback; }
+  } catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>` + fallback; } finally { txBusy = false; }
 }
 window.tx = tx;
 const val = (id) => document.getElementById(id).value;
