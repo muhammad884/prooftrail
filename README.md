@@ -47,14 +47,20 @@ One contribution model, used three ways. These are ways to use the current model
 - Public verification page for one submission (`#/verify/<id>`): record details, reviewer decision, audit history, a local evidence-hash check, and instructions to verify independently. The realm has no single-record endpoint, so the page reads the full lists and selects the record in the browser. Tested against mocks, and read from the real Onyx realm in Node (see the verification table); also observed in an Android browser, on a preview deployment and on the production site (see the verification table).
 - Web app with eleven views (Home, Dashboard, Tasks, Task, Submit, Review, Profile, History, Community, About, Verify), an on-device evidence hash check, transaction-state display, Adena connection, and a `gnokey` command under every action.
 - Contributor profile page (`#/u/<address>`; the older `#/builder/<address>` still works): per-community records, counts of accepted, pending and rejected records (not a score), and a timeline. The address is validated before any query. Tested against mocks, and observed in an Android browser, on a preview deployment and on the production site, for one real contributor address (see the verification table).
-- New layout and colours: a tab bar on phones, a top bar on wide screens, light and dark colour tokens checked for text contrast, new layouts for Home, Task and Verify. Reject and Close task ask for confirmation first (a page-level guard; the wallet and realm are unchanged). Tested against mocks, and partly observed in an Android browser, on a preview deployment and on the production site (see the verification table).
+- New layout and colours: a tab bar on phones, a top bar on wide screens, light and dark colour tokens checked for text contrast, layouts for Home, Task and Verify (later extended to the other screens). Reject and Close task ask for confirmation first (a page-level guard; the wallet and realm are unchanged). Tested against mocks, and partly observed in an Android browser, on a preview deployment and on the production site (see the verification table).
 - A read-only RPC proxy (`web/api/rpc.js`).
+- Submit form helpers: SHA-256 is computed as you type or choose a file, the `https` link is checked (no spaces or credentials), a preview is shown, and a duplicate warning appears when the same link or hash is already in a record. The warning does not block submitting, and the app does not fetch or check the link.
+- Community page (`#/community/<id>`): admin, reviewers, tasks, counts of records (not a rating) and recent records, read from the realm.
+- Transaction confirmation by matching audit events (see Transactions below), and a block on a second click while one transaction is being confirmed.
+- One design system across all screens (cards, status tags, forms, tab bar), in light and dark.
+- Security headers, a read-only RPC retry, and a separate CI workflow for the Gno tests (see Security considerations and the table below).
 
-### In progress
-- Repository and documentation quality (this phase).
+### In progress / pending
+- A real Adena test of the new transaction confirmation. It has only been tested against mocks, and it needs the owner to approve a real transaction on Onyx.
+- Demo video upload and the hackathon submission.
 
 ### Roadmap ideas (not built; no commitments)
-- Redesign of the remaining screens (Home, Task and Verify have the new layout; the others only use the new colours and type).
+- Further polish from user feedback; nothing is promised.
 - Categories, assignees, pagination (these would need a new realm version; compatibility with existing records is unverified); optional multi-reviewer approval.
 - Payments and escrow are not planned.
 
@@ -81,6 +87,8 @@ A single Gno realm holds the state and enforces the rules. A static web app read
 | Independent verifier (`scripts/verify-record.js`) | 34 mock tests pass (`node scripts/test-verify-record.js`), including checks that it reaches the same verdicts as the web page on the same records, that chain text cannot inject terminal escapes or fake report lines, and that a chain problem is never reported as a missing record. Run against the real Onyx realm on 2026-12-08: for record #3 with a wrong text it printed NO MATCH with the computed hash and exited 1. The match case on real data is covered by the live smoke test below |
 | Live smoke test (`scripts/live-smoke.js`) | Logic tested against a mocked RPC, and run against the real Onyx realm on 2026-12-08: 36 of 36 checks passed (records #1 to #3: contributor, status, reviewer, reason, community, task, evidence link, hash match against the original evidence text, reviewer authorization from the audit log; a missing record; the builder profile). The unedited result is in `docs/LIVE_CHECKS.md`. These checks use fixed records and need updating if the demo data changes |
 | CI (`.github/workflows/ci.yml`) | First run observed on GitHub on 2026-12-08 (branch phase2-proof, commit 2b9a49f): it passed, in 9 seconds. It runs the JavaScript tests and the documentation checks. The Gno tests run in a separate workflow (`.github/workflows/gno.yml`). Its first observed run, on 2026-12-09 (branch gno-ci, commit 4fcab05), built gno at commit 67e7dbf and reported 19 passed, 0 failed. Local runs are recorded in `docs/TEST_RESULTS.md` |
+| Transaction confirmation tests | 17 pass (`node scripts/test-tx-confirm.js`) against a mocked wallet and a mocked chain: a wallet rejection with a matching chain event is confirmed; an event of the same kind with different details, from another signer or from before the click is not; a chain read failure is reported as "Outcome unknown"; a second click while one is pending does not call the wallet again. Not yet observed with the real Adena wallet |
+| Design consistency | Observed on an Android phone on preview deployments between 2026-12-08 and 2026-12-09: Home, Communities, Community detail, Tasks, Task, Submit, Review, History, About and the proof page share the same cards, tags, forms and tab bar. The Submit form showed the `https` link message, the automatic hash, and the duplicate warning for a link and a hash that already exist on-chain (records #1 and #2). Dark mode observed on Home and Submit. Not observed: other devices |
 | End-to-end flow on Onyx | Done with `gnokey` and two keys: create community, create task, submit, accept. The History page showed the accepted record |
 | Reads come from the deployed realm | The app checks the node reports `onyx-1`, shows the block height, then queries the realm. `scripts/verify-live.sh` reads the same data straight from the chain |
 | Adena on an Android browser | See below |
@@ -89,13 +97,13 @@ A single Gno realm holds the state and enforces the rules. A static web app read
 Observed (owner's phone, 2026-12-04):
 - Connecting works: the Adena address was shown in the app.
 - Submitting from the web app worked in effect: the Adena popup showed "Transaction Submitted" and the chain recorded the actions (communities created with the Adena address as admin; audit event `community_created`).
-- In every attempt the owner reported (at least three), Adena's response to the page was a non-success message, "The transaction has been rejected by the user." The app checks the chain's audit log for a new event by the same address and displayed "It went through". Why Adena reports this is not known.
-- The app does not treat that wallet message as a failure by itself. It tells the user it is checking the chain, and says “It went through” only when a new audit event by the same address is found. If none appears within 20 seconds it says so and asks the user to check History before retrying.
+- In every attempt the owner reported (at least three), Adena's response to the page was a non-success message, "The transaction has been rejected by the user." At that time the app checked the chain's audit log for any new event by the same address and displayed "It went through". Why Adena reports this is not known.
+- Since 2026-12-10 the app no longer shows the wallet's message first. It shows "Confirming your transaction on Onyx Testnet…" and says "It went through" only when a new audit event of the expected kind, from the same address, with matching details (for example the evidence hash or the community name) is found. If the chain cannot be read it says the outcome is unknown, and if nothing matching appears within 20 seconds it says so and asks the user to check History before retrying. This has been tested against mocks only, not yet with the real wallet.
 
 Not verified: Adena's success response (`TRANSACTION_SENT` with a hash) was never observed, so the Broadcast, then Confirmed path has only been tested against mocks; whether the gas values passed by the app or Adena's own defaults were used; other browsers, wallet versions, and iOS. The `gnokey` command shown under each action works regardless.
 
 ### Transactions
-Adena's documentation states that a success response only means the transaction entered the mempool. The app shows Broadcast (not confirmed), then polls the chain's `tx` result: Confirmed, Failed on-chain, or Unknown after 45 seconds (never shown as success). If the wallet reports a non-success, the app looks for the user's own new audit event before saying anything.
+Adena's documentation states that a success response only means the transaction entered the mempool. The app shows Broadcast (not confirmed), then polls the chain's `tx` result: Confirmed, Failed on-chain, or Unknown after 45 seconds (never shown as success). If the wallet reports a non-success, the app shows a neutral "Confirming…" message and looks for an audit event of the expected kind, from the user's address, after the click, with matching details; an unrelated event never counts. While one transaction is being confirmed, a second click is blocked.
 
 ### Evidence hash: integrity only
 The realm checks only that `evidenceHash` is 64 lowercase hex characters. The contributor supplies it; the chain cannot fetch the link or recompute it. A hash does **not** prove authenticity, authorship, that the link shows the evidence, or that the work is good. A wallet address is not proof of real-world identity. Anyone holding the exact evidence can use "Verify evidence on this device" to check it against the recorded hash. Reviewers judge quality; their decisions are human judgement, not independent verification.
@@ -118,6 +126,7 @@ Run the web app locally: `web/` is static, so any static file server works (for 
 sh scripts/run-tests.sh        # Gno tests -> docs/TEST_RESULTS.md (needs gno)
 node scripts/test-proxy.js     # 14 proxy tests
 node scripts/test-tx-flow.js   # 8 transaction-state tests (mocked)
+node scripts/test-tx-confirm.js # 17 transaction-confirmation tests (mocked)
 node scripts/test-verify.js    # 24 verification-page tests (mocked)
 node scripts/test-profile.js   # 18 profile-page tests (mocked)
 node scripts/test-ui.js        # 16 navigation and confirmation tests (mocked)
@@ -162,7 +171,7 @@ What the realm enforces and what it does not guarantee are in [docs/SECURITY-MOD
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation
-[Architecture](docs/ARCHITECTURE.md) · [Security model](docs/SECURITY-MODEL.md) · [Demo script](docs/DEMO.md) · [Gno test results](docs/TEST_RESULTS.md) · [JS test results](docs/JS_TEST_RESULTS.md) · [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+[Architecture](docs/ARCHITECTURE.md) · [Security model](docs/SECURITY-MODEL.md) · [Demo script](docs/DEMO.md) · [Submission summary](docs/SUBMISSION.md) · [Live checks](docs/LIVE_CHECKS.md) · [Gno test results](docs/TEST_RESULTS.md) · [JS test results](docs/JS_TEST_RESULTS.md) · [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## License
 Apache License 2.0. See [LICENSE](LICENSE). Copyright 2026 muhammad884.
