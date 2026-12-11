@@ -69,6 +69,7 @@ let fail = 0; const t = (ok, name) => { console.log((ok ? "PASS " : "FAIL ") + n
   t(!m(ev("reviewer_added", 4, "g1rev"), "g1me", "AddReviewer", [3, "g1rev"]), "reviewer_added for another community does not match");
   t(m(ev("task_closed", 7, ""), "g1me", "CloseTask", [7]) && !m(ev("task_closed", 8, ""), "g1me", "CloseTask", [7]), "task_closed matches only the task that was sent");
   t(m(ev("review_rejected", 2, "Not enough"), "g1me", "RejectSubmission", [2, "Not enough"]) && !m(ev("review_accepted", 2, "Not enough"), "g1me", "RejectSubmission", [2, "Not enough"]), "review decision kind must match");
+  t(m(ev("review_accepted", 2, "Looks good"), "g1me", "AcceptSubmission", [2, "Looks good"]) && !m(ev("review_rejected", 2, "Looks good"), "g1me", "AcceptSubmission", [2, "Looks good"]), "review_accepted matches AcceptSubmission and a rejection does not");
   t(!m(ev("community_created", 1, "x"), "g1me", "NoSuchFunction", ["x"]), "unknown action never matches");
   console.log(fail ? fail + " FAILED" : "ALL PASSED");
   process.exit(fail ? 1 : 0);

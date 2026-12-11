@@ -56,9 +56,9 @@ One contribution model, used three ways. These are ways to use the current model
 - One design system across all screens (cards, status tags, forms, tab bar), in light and dark.
 - Security headers, a read-only RPC retry, and a separate CI workflow for the Gno tests (see Security considerations and the table below).
 
-### In progress / pending
+### Pending and submission
 - A real Adena test of Accept. Create task, Close task, Submit contribution and Reject have been observed with the real wallet.
-- Demo video upload and the hackathon submission.
+- Submitted to the Gnome Tavern hackathon on DoraHacks on 2026-12-11 (status: under review). The demo video is linked at the top of this file.
 
 ### Roadmap ideas (not built; no commitments)
 - Further polish from user feedback; nothing is promised.
@@ -88,7 +88,7 @@ A single Gno realm holds the state and enforces the rules. A static web app read
 | Independent verifier (`scripts/verify-record.js`) | 34 mock tests pass (`node scripts/test-verify-record.js`), including checks that it reaches the same verdicts as the web page on the same records, that chain text cannot inject terminal escapes or fake report lines, and that a chain problem is never reported as a missing record. Run against the real Onyx realm on 2026-12-08: for record #3 with a wrong text it printed NO MATCH with the computed hash and exited 1. The match case on real data is covered by the live smoke test below |
 | Live smoke test (`scripts/live-smoke.js`) | Logic tested against a mocked RPC, and run against the real Onyx realm on 2026-12-08: 36 of 36 checks passed (records #1 to #3: contributor, status, reviewer, reason, community, task, evidence link, hash match against the original evidence text, reviewer authorization from the audit log; a missing record; the builder profile). The unedited result is in `docs/LIVE_CHECKS.md`. These checks use fixed records and need updating if the demo data changes |
 | CI (`.github/workflows/ci.yml`) | First run observed on GitHub on 2026-12-08 (branch phase2-proof, commit 2b9a49f): it passed, in 9 seconds. It runs the JavaScript tests and the documentation checks. The Gno tests run in a separate workflow (`.github/workflows/gno.yml`). Its first observed run, on 2026-12-09 (branch gno-ci, commit 4fcab05), built gno at commit 67e7dbf and reported 19 passed, 0 failed. Local runs are recorded in `docs/TEST_RESULTS.md` |
-| Transaction confirmation tests | 17 pass (`node scripts/test-tx-confirm.js`) against a mocked wallet and a mocked chain: a wallet rejection with a matching chain event is confirmed; an event of the same kind with different details, from another signer or from before the click is not; a chain read failure is reported as "Outcome unknown"; a second click while one is pending does not call the wallet again. Observed with the real Adena wallet for Create task, Close task, Submit contribution and Reject on 2026-12-10 and 2026-12-11 (see the Adena section) |
+| Transaction confirmation tests | 18 pass (`node scripts/test-tx-confirm.js`) against a mocked wallet and a mocked chain: a wallet rejection with a matching chain event is confirmed; an event of the same kind with different details, from another signer or from before the click is not; a chain read failure is reported as "Outcome unknown"; a second click while one is pending does not call the wallet again. Observed with the real Adena wallet for Create task, Close task, Submit contribution and Reject on 2026-12-10 and 2026-12-11 (see the Adena section) |
 | Design consistency | Observed on an Android phone on preview deployments between 2026-12-08 and 2026-12-09: Home, Communities, Community detail, Tasks, Task, Submit, Review, History, About and the proof page share the same cards, tags, forms and tab bar. The Submit form showed the `https` link message, the automatic hash, and the duplicate warning for a link and a hash that already exist on-chain (records #1 and #2). Dark mode observed on Home and Submit. Not observed: other devices |
 | End-to-end flow on Onyx | Done with `gnokey` and two keys: create community, create task, submit, accept. The History page showed the accepted record |
 | Reads come from the deployed realm | The app checks the node reports `onyx-1`, shows the block height, then queries the realm. `scripts/verify-live.sh` reads the same data straight from the chain |
@@ -130,7 +130,7 @@ Run the web app locally: `web/` is static, so any static file server works (for 
 sh scripts/run-tests.sh        # Gno tests -> docs/TEST_RESULTS.md (needs gno)
 node scripts/test-proxy.js     # 14 proxy tests
 node scripts/test-tx-flow.js   # 8 transaction-state tests (mocked)
-node scripts/test-tx-confirm.js # 17 transaction-confirmation tests (mocked)
+node scripts/test-tx-confirm.js # 18 transaction-confirmation tests (mocked)
 node scripts/test-verify.js    # 24 verification-page tests (mocked)
 node scripts/test-profile.js   # 18 profile-page tests (mocked)
 node scripts/test-ui.js        # 16 navigation and confirmation tests (mocked)

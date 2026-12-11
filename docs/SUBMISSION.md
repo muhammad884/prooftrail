@@ -1,17 +1,17 @@
 # ProofTrail: submission summary
 
-Status: draft. Items marked **TODO (owner)** need the project owner before submitting.
+Status: submitted to the Gnome Tavern hackathon on DoraHacks on 2026-12-11 (under review; the build can still be edited before judging).
 
 ## At a glance
 
 - **Project:** ProofTrail. Verifiable contributions. Transparent history.
-- **Event:** Gnome Tavern, the Gno.land hackathon on DoraHacks. TODO (owner): confirm the submission fields and deadline on the event page.
+- **Event:** Gnome Tavern, the Gno.land hackathon on DoraHacks (submission deadline 2026-12-18 02:00 UTC+1, as shown on the event page).
 - **Code (public, Apache-2.0):** https://github.com/muhammad884/prooftrail
 - **Live app:** https://prooftrail-web.vercel.app
 - **Realm on Onyx testnet (chain `onyx-1`):** `gno.land/r/g1nnfdg26xumukuxjevxtfz2wv09dt6x0zwmjmpr/prooftrail`
 - **Realm source on the explorer:** https://onyx.testnets.gno.land/r/g1nnfdg26xumukuxjevxtfz2wv09dt6x0zwmjmpr/prooftrail
 - **Demo video:** https://www.youtube.com/shorts/j-UqHy9C64Y (screen recording with voice-over and subtitles, about 2 minutes 45 seconds; the walkthrough follows [DEMO.md](DEMO.md)).
-- **Team and representative:** TODO (owner).
+- **Repository owner:** muhammad884 (GitHub).
 
 ## What it is
 
@@ -42,6 +42,7 @@ A matching hash shows only that the content you checked equals the content that 
 - Gno realm tests: see the test results section of the README.
 - JavaScript tests (mocked wallet and RPC) and a documentation consistency check run in CI on every push (`.github/workflows/ci.yml`).
 - Read-only live checks against the real realm: [LIVE_CHECKS.md](LIVE_CHECKS.md).
+- Real-wallet observations (Adena, Android phone, 2026-12-10 and 2026-12-11) for Create task, Close task, Submit contribution and Reject are recorded in the README. Accept has not been tried with the real wallet.
 - Security notes: [SECURITY-MODEL.md](SECURITY-MODEL.md) and [../SECURITY.md](../SECURITY.md). Private vulnerability reporting is enabled on the repository. The project has not been audited.
 
 ## Known limitations
@@ -52,9 +53,9 @@ A matching hash shows only that the content you checked equals the content that 
 - No script-source Content-Security-Policy yet, because the app uses inline event handlers.
 - Changing the realm would require deploying to a new realm path.
 
-## Before submitting (TODO, owner)
+## Submission checklist
 
 - [x] Record and upload the demo video, then add the link above.
 - [x] Add a few real screenshots to the README.
-- [ ] Fill the event's submission form and check every required field.
+- [x] Fill the event's submission form and check every required field.
 - [ ] Re-run the live checks close to the deadline and record the result.
