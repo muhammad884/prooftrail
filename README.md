@@ -5,6 +5,7 @@
 ProofTrail is an on-chain contribution verification platform that helps communities record, review, and verify contributions with transparent audit history. It is a testnet prototype on Gno.land (Onyx), built for a hackathon. It has not been audited; do not use it for real value.
 
 - Web app: https://prooftrail-web.vercel.app
+- Demo video: https://www.youtube.com/shorts/j-UqHy9C64Y
 - Realm on Onyx: [`gno.land/r/g1nnfdg26xumukuxjevxtfz2wv09dt6x0zwmjmpr/prooftrail`](https://onyx.testnets.gno.land/r/g1nnfdg26xumukuxjevxtfz2wv09dt6x0zwmjmpr/prooftrail)
 
 ## Check it yourself (about two minutes)

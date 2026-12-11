@@ -10,7 +10,7 @@ Status: draft. Items marked **TODO (owner)** need the project owner before submi
 - **Live app:** https://prooftrail-web.vercel.app
 - **Realm on Onyx testnet (chain `onyx-1`):** `gno.land/r/g1nnfdg26xumukuxjevxtfz2wv09dt6x0zwmjmpr/prooftrail`
 - **Realm source on the explorer:** https://onyx.testnets.gno.land/r/g1nnfdg26xumukuxjevxtfz2wv09dt6x0zwmjmpr/prooftrail
-- **Demo video:** TODO (owner): record with [DEMO.md](DEMO.md), upload, and paste the link here.
+- **Demo video:** https://www.youtube.com/shorts/j-UqHy9C64Y (screen recording with voice-over and subtitles, about 2 minutes 45 seconds; the walkthrough follows [DEMO.md](DEMO.md)).
 - **Team and representative:** TODO (owner).
 
 ## What it is
@@ -54,7 +54,7 @@ A matching hash shows only that the content you checked equals the content that 
 
 ## Before submitting (TODO, owner)
 
-- [ ] Record and upload the demo video, then add the link above.
-- [ ] Add a few real screenshots to the README.
+- [x] Record and upload the demo video, then add the link above.
+- [x] Add a few real screenshots to the README.
 - [ ] Fill the event's submission form and check every required field.
 - [ ] Re-run the live checks close to the deadline and record the result.
