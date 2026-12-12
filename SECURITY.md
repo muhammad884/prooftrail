@@ -8,7 +8,7 @@ In scope: the realm source in `realm/`, the web app in `web/`, the read-only RPC
 Out of scope: testnet tokens and faucets, availability of public RPC endpoints, social engineering, vulnerabilities in Gno.land, Adena, or other third-party software (report those upstream), problems that need an already-compromised wallet or device, and the test communities that exist on-chain (known; chain records cannot be removed).
 
 ## How to report a vulnerability
-The intended channel is **GitHub private vulnerability reporting**: open this repository's **Security** tab and choose **Report a vulnerability**.
+The intended channel is **GitHub private vulnerability reporting**: open this repository's **Security** tab and choose **Report a vulnerability**. Private vulnerability reporting was switched on in the repository settings on 2026-12-08.
 
 If that button is not available, open a public issue titled "Security contact requested" and **do not include any vulnerability details**. The maintainer will then arrange a private channel.
 
